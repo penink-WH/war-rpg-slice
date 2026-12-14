@@ -15,6 +15,7 @@ var _menu_shot_frame := 0
 var _in_game_frame := 0
 var _menu_ready := false
 var _settings_shot := false
+var _pause_shot := false
 const MAX_SHOTS := 3
 const ANGLES := [0.0, PI * 0.66, PI * 1.33]
 
@@ -26,6 +27,8 @@ func _enter_tree() -> void:
 			_dir = args[i + 1]
 		elif args[i] == "--settings-shot":
 			_settings_shot = true
+		elif args[i] == "--pause-shot":
+			_pause_shot = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -88,6 +91,25 @@ func _process(_delta: float) -> void:
 				get_tree().quit()
 				return
 		get_tree().change_scene_to_file("res://scenes/main/Main.tscn")
+		return
+	# iter-4 驗證用：進遊戲後用玩家同路徑（輸入事件）開暫停選單截一張後結束
+	if _pause_shot and _in_game and _frames >= _in_game_frame + 60:
+		_pause_shot = false
+		var scene := get_tree().current_scene
+		var pm: Node = scene.get_node_or_null("HUD/PauseMenu") if scene != null else null
+		if pm == null:
+			await get_tree().create_timer(0.4).timeout
+			get_tree().quit()
+			return
+		# 注意：`Input.parse_input_event()` 只把事件排進下一幀佇列、且實測不會
+		# 送達 CanvasLayer 的 _unhandled_input（截圖選單沒開）。改走同邏輯的
+		# 正牌入口：PauseMenu 的開關函式（等同 Esc 按到的路徑）
+		pm.call("_open")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_snap("pause_menu.png")
+		await get_tree().create_timer(0.4).timeout
+		get_tree().quit()
 		return
 	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10:
 		var scene := get_tree().current_scene

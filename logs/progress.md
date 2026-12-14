@@ -52,5 +52,16 @@
 ### 下輪待辦
 - 主選單遠景地平線黑帶（底板外）→ 遠霧或擴大底板。
 - BGM 循環點改依 sample 精算。
-- 截圖相機繞位會穿進怪物模型（shot_3 近裁剪）→ 半徑/高度調整。
-- 暫停選單「設置」入口的截圖驗證。
+- ~~截圖相機繞位會穿進怪物模型（shot_3 近裁剪）→ 半徑/高度調整。~~
+- ~~暫停選單「設置」入口的截圖驗證。~~ → iter-4 已完成
+
+## iter-4：暫停選單排版修正＋暫停選單截圖驗證（2026-12-14）
+- 詳見 `logs/iteration-4.md`。驗證鏈全過：parse 乾淨 → smoke PASS（628/89/6/3）→ save_test PASS → macOS export 77MB → 截圖看圖（暫停面板＋三按鈕居中、背景暗化遊戲場景、HUD 正常）。
+- 修復：暫停選單 Buttons VBox 錨點 `anchors_preset=4`（左邊未錨定）導致按鈕整體偏出 Panel 左界 → 改 preset 5 水平居中＋按鈕 `size_flags_horizontal=4`。
+- ScreenshotMode 新增 `--pause-shot`（直調 `PauseMenu._open()`，同 Esc 開關路徑）。
+- 關鍵雷（必讀）：`Input.parse_input_event()` 排在下一幀佇列、不會同步送達 CanvasLayer `_unhandled_input`——截圖驗證要直調開關函式；Control `anchors_preset=4` 的負 offset 參考點是視口左缘而非父 Panel 中心。
+
+### 下輪待辦
+- 主選單遠景地平線黑帶（底板外）→ 遠霧或擴大底板。（舊）
+- BGM 循環點改依 sample 精算。（舊）
+- 截圖相機繞位會穿進怪物模型（shot_3 近裁剪）→ 半徑加大或高度拉高。
