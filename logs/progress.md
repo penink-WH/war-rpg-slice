@@ -72,6 +72,16 @@
 - 關鍵雷（必讀）：**`--check-only` 在本專案掛住不退出**，改 `--quit-after 300` 真跑驗證；`sky_max_luminance` 壓死整片天空漸層（禁用）；ground 色在 ProceduralSkyMaterial 不在 Environment；`sky_curvature` 4.8 不存在；volumetric fog 是 Forward+ 限定（Mobile 直接忽略）。
 
 ### 下輪待辦
-- BGM 循環點改依 sample 精算。（舊）
-- shot_3 截圖相機拍到怪物貼臉 → 截圖前先清場或避讓。
+- ~~BGM 循環點改依 sample 精算。（舊）~~ → iter-7
 - 天空頂部偏灰白，可再加深 sky_top_color。
+- ~~shot_3 截圖相機拍到怪物貼臉 → 截圖前先清場或避讓。~~ → iter-6 已完成
+
+## iter-6：截圖相機怪物遮擋修復——截圖前清怪（2026-12-15）
+- 詳見 `logs/iteration-6.md`。驗證鏈全過：真跑無 SCRIPT ERROR → smoke PASS（616/89/6/3）→ save_test PASS → macOS export 79MB → 截圖看圖（三張 shot 騎士皆為清晰主體、無怪物遮擋、場景正常）。
+- 修法：調相機參數治不了 AI 追擊（怪物本來就貼著玩家）——改在截圖第一張前 `queue_free()` 全部 `hostile_monster`（保留聖物道具，不動換場用的 `clear_world_entities()`）。
+- 關鍵雷（必讀）：視覺模型把懸浮圣物盾誤報「懸空異常」，那是設計中物件；截圖驗收前要先移除會主動靠近玩家的 entity。
+
+### 下輪待辦
+- BGM 循環點改依 sample 精算。（舊）
+- 天空頂部偏灰白，可再加深 sky_top_color。
+- HUD 簡體字（任务/击败骷髅）——交付定位若為繁中需統一。

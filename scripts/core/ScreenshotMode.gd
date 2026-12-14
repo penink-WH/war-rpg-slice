@@ -19,7 +19,6 @@ var _pause_shot := false
 const MAX_SHOTS := 3
 const ANGLES := [0.0, PI * 0.66, PI * 1.33]
 
-
 func _enter_tree() -> void:
 	var args := OS.get_cmdline_user_args()
 	for i in args.size():
@@ -119,10 +118,22 @@ func _process(_delta: float) -> void:
 		var cam := get_viewport().get_camera_3d()
 		if player == null or cam == null:
 			return
+		# 截圖目的是驗收場景與角色——先把怪清場（同 GameManager.clear_world_entities
+		# 的正式路徑），否則 AI 追著玩家跑，相機繞位必然被怪物貼臉遮擋（iter-6 實測）
+		if _shots == 0:
+			# 只清怪物（hostile_monster 群組），保留聖物與道具讓截圖呈現完整場景。
+			# 不用 GameManager.clear_world_entities()——它連玩家一起清（是換場用的）
+			for m in get_tree().get_nodes_in_group("hostile_monster"):
+				if m is Node:
+					m.queue_free()
+			# 清場是 queue_free，等兩幀讓節點真的離樹
+			await get_tree().process_frame
+			await get_tree().process_frame
 		# 把相機直接擺到玩家的斜後上方（繞圈）
 		var ang: float = ANGLES[_shots]
-		var offset := Vector3(sin(ang) * 3.2, 1.9, cos(ang) * 3.2)
-		cam.global_position = player.global_position + offset
+		var offset := Vector3(sin(ang) * 4.6, 2.6, cos(ang) * 4.6)
+		var pos := player.global_position + offset
+		cam.global_position = pos
 		cam.look_at(player.global_position + Vector3(0, 0.8, 0), Vector3.UP)
 		_shots += 1
 		await get_tree().process_frame
