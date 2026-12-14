@@ -63,4 +63,9 @@ func _on_save_and_quit() -> void:
 		save_hint.text = "存檔失敗"
 	GameManager.set_paused(false)
 	GameManager.state = GameManager.AppState.MENU
+	get_tree().paused = false
+	# 換場前釋放玩家（同 HUD 結算按鈕）：迴避 4.8 remove_from_group 群組
+	# 改名 bug 讓玩家節點跨場景殘留進主選單背景戰役
+	if player != null and is_instance_valid(player):
+		player.free()
 	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")

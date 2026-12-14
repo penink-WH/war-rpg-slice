@@ -134,3 +134,15 @@
 - 詳見 `logs/iteration-11.md`。驗證鏈全過：真跑 0 錯 → import 0 錯 → smoke PASS（611/89/7/3）→ save/ability/audio/bgm_loop/boss/**summon_fx（新，bursts=2）** 六測 PASS → macOS export 82MB（解包確認 pck 內含 summon_rune＋SummonBurst＋dust_smoke＋whoosh 音效）→ `--summon-shot` 截圖親眼看圖：紫色法陣貼花＋塵爆＋破土姿態進鏡、menu 全繁中。
 - 新增：`scenes/fx/SummonBurst.tscn`（魔法陣貼花＋塵爆粒子＋OneShotFx 雙保險清理）、`assets/textures/fx/{summon_rune,dust_smoke}.png`（PIL 自製 CC0，CREDITS 已登記）、`_tick_spawn_anims` 破土動畫（Spawn_Ground_Skeletons 播完交回狀態機）、ScreenshotMode `--summon-shot`、`tools/gen_sfx.py` whoosh 產生器（sword_whoosh/spell_whoosh 已產檔**未接入播放**）。
 - 關鍵雷（必讀）：**tscn 內 Transform3D 180° 讓 quad 貼花消失**（orientation=1 後 transform 留 identity）；**貼花要 `render_priority=10`** 才不被地面遮蓋；**特效下沉 0.35m 會埋進地面**（0.12m 附近）；**`_begin_summon` 有存活上限 cap**（小怪 ≥ cap 直接不召喚，queue_free 計入存活到幀末 → 同幀 `_release_summons` 強制過關）；**截圖模式 queue_free 樹崩同幀物理同步 → 改 visible=false**；**凍結 home 要在搬位置前記**；**`_process` 幀計數與遊戲時鐘不同步 → 截圖時機靠輪詢 `_summon_pending` 清空，不要定點幀數推算**；**`_snap()` 要 await physics_frame＋process_frame 兩次**才拍到當幀。
+
+## iter-13：玩家死亡路徑完善（屍體保護＋戰敗自動回選單）＋death_test（2026-12-15）
+- 詳見 `logs/iteration-13.md`。驗證鏈全過：真跑 death_probe PASS → smoke/save/ability/audio/bgm_loop/boss/summon_fx/whoosh 八測回歸 PASS → macOS export 83MB（0 error）→ menu＋三張遊戲內截圖視覺模型逐張確認（全繁中、無 emoji、無破圖）。
+- 新增/修復：Die 閘門（PlayerDieState 屍体 hurtbox 每幀無敵；CharacterBase/MonsterAI 死亡停 AI，BOSS 不再追殺屍體）；`Constants.DEFEAT_MENU_DELAY=4.0`＋GameManager 遊戲層倒數（process_mode=ALWAYS，state 脫離 LOST 即取消）→ `defeat_timeout` → HUD 自動回主選單；四條換場路徑（HUD 選單/重試、PauseMenu 存檔離開、Main R 鍵）換場前統一 `free()` 玩家。
+- 新測 `tests/death_probe.gd`＋`tests/death_test.gd`：一擊致死→LOST→暫停＋ResultPanel 可見→屍體 take_hit 不扣血→BOSS 暫停中位置凍結→4 秒倒數自動回 MainMenu→群組無舊場景殘留（前綴過濾主選單合法展示 Player）。
+- 關鍵雷（必讀）：**`--script`（SceneTree）模式 `await physics_frame`/`process_frame` 永不恢復**（paused=false 也無解）→ 測試節點要 `change_scene_to_packed` 正式入場掛進場景樹跑；**`remove_from_group` 對「群組名＝自身 StringName 屬性值」的節點（faction=&"player"）會改名而非移除** → 跨場景清理唯一可靠做法是 free() 節點；**`Window.process_delta` 設了讀回 null** → headless 加速只用 `Engine.time_scale`，且放大時機要在开局 await/timer 鏈跑完之後。
+
+### 下輪待辦（iter-14）
+- 勝利路徑（殺 BOSS→WON）結算倒數與換場清理對稱性驗證（win_test）。
+- 結算面板加 4 秒倒數視覺提示。
+- 怒吼鏡頭微震＋怒吼聲波特效。（舊，iter-11 待辦顺延）
+- 天空頂部偏灰白，可再加深 sky_top_color。（舊）

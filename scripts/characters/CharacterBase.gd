@@ -93,6 +93,17 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 	if machine != null:
 		machine.update(delta)
+	# Die 狀態（含結算/重生等待）不推進物理：MonsterAI._physics_process 每幀按
+	# AI 決策重設 velocity，state 裡歸零一次壓不住（實測死亡後仍滑步）。
+	# 用字串比對：--script 模式下 class_name State 不在全域命名空間。
+	if machine != null and machine.current != null \
+			and StringName(String(machine.current.name)) == &"Die":
+		velocity = Vector3.ZERO
+		if is_node_ready():
+			# 推進物理讓屍體落地/停住，但速度恆為零（Die 就是不再移動）。
+			# is_node_ready 防呆：_ready 前 _physics_process 可能先跑。
+			move_and_slide()
+		return
 	move_and_slide()
 
 

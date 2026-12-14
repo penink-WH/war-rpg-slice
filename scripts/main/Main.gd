@@ -125,4 +125,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_R:
 		if GameManager.state == GameManager.AppState.WON or GameManager.state == GameManager.AppState.LOST:
 			get_tree().paused = false
+			# 同 HUD 結算按鈕：換場前釋放玩家，迴避 4.8 remove_from_group
+			# 群組改名 bug 讓屍體跨場景殘留（reload 會重建玩家）
+			var pl := get_tree().get_first_node_in_group("player")
+			if pl != null and is_instance_valid(pl):
+				pl.free()
 			get_tree().reload_current_scene()

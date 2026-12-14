@@ -22,6 +22,8 @@ var _best_key := ""
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_fonts = load("res://assets/fonts/NotoSansTC.ttf")
 	_fonts = load("res://assets/fonts/NotoSansTC.ttf")
 	apply_font()
 	# BOSS 血條 fills 預製（正常橙紅／瀕死暗紅），每幀只做 override 切換
@@ -35,6 +37,7 @@ func _ready() -> void:
 	GameManager.item_collected.connect(func(_n, _c): _update_quest())
 	GameManager.game_won.connect(func(): _show_result(true))
 	GameManager.game_lost.connect(func(): _show_result(false))
+	GameManager.defeat_timeout.connect(_on_defeat_timeout)
 	result_panel.visible = false
 	# Buttons 節點在 HUD.tscn 更新前可能被快取場景引用：防呆取得
 	var rbtns := result_panel.get_node_or_null("Buttons")
@@ -56,7 +59,10 @@ func apply_font() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _player == null:
+	# 只加不換：已綁定的玩家有效就永遠不换（換場時新玩家可能比舊玩家
+	# 早一幀進群組，「第一個」不是可靠依據）
+	if _player == null or not is_instance_valid(_player):
+		_player = null
 		for c in get_tree().get_nodes_in_group("player"):
 			if c is PlayerController:
 				_player = c
@@ -116,13 +122,22 @@ func _update_quest() -> void:
 
 
 func _show_result(won: bool) -> void:
+	# 結算畫面凍結戰局：暫停場景樹（AI 停止追殺屍體、在途火球凍結），
+	# UI 靠 HUD/PauseMenu 的 WHEN_PAUSED 繼續運作。R 重開路徑
+	# （Main._unhandled_input）與結算按鈕都會先解除暫停，不會卡死。
+	if not won:
+		get_tree().paused = true
 	result_panel.visible = true
 	result_label.text = "勝利" if won else "你死了"
 	result_label.add_theme_color_override("font_color", Color(0.9, 0.75, 0.3) if won else Color(0.8, 0.25, 0.2))
 	if _fonts != null:
 		result_label.add_theme_font_override("font", _fonts)
-		for b in $Root/ResultPanel/Buttons.get_children():
-			(b as Button).add_theme_font_override("font", _fonts)
+		# 不用 $ 路徑：--script 模式手動 add_child 的場景 unique_name_in_owner
+		# 未解析，$ 節點引用為 null（實測噴 get_children on null）
+		var rbtns2 := result_panel.get_node_or_null("Buttons")
+		if rbtns2 != null:
+			for b in rbtns2.get_children():
+				(b as Button).add_theme_font_override("font", _fonts)
 	new_record_label.text = ""
 	if won:
 		var kills := maxi(0, GameManager.monsters_total - GameManager.monsters_alive)
@@ -138,6 +153,11 @@ func _show_result(won: bool) -> void:
 func _on_retry() -> void:
 	GameManager.set_paused(false)
 	get_tree().paused = false
+	# 同 _on_menu：死亡場景重開前釋放玩家（含屍體），reload 會重建。
+	# 迴避 4.8 remove_from_group 群組改名 bug 造成的跨場景殘留。
+	var pl := get_tree().get_first_node_in_group("player")
+	if pl != null and is_instance_valid(pl):
+		pl.free()
 	get_tree().reload_current_scene()
 
 
@@ -145,4 +165,19 @@ func _on_menu() -> void:
 	GameManager.set_paused(false)
 	GameManager.state = GameManager.AppState.MENU
 	get_tree().paused = false
+	# 玩家節點必須在換場前釋放：Godot 4.8 雷——remove_from_group 對
+	# 「群組名等於自身 StringName 屬性值」的節點（faction=&"player"）會
+	# 把群組改名而非移除，屍體跨場景殘留被主選單背景戰役怪物攻擊。
+	# 手動選單按鈕走這條路時玩家通常還活著，同樣要清。
+	var pl := get_tree().get_first_node_in_group("player")
+	if pl != null and is_instance_valid(pl):
+		pl.free()
 	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
+
+
+## 戰敗倒數結束自動回主選單（結算畫面不用滑鼠也能離開）。
+## 手動點按鈕會先把 state 切離 LOST，倒數不會二次觸發。
+func _on_defeat_timeout() -> void:
+	# 玩家節點（屍體）由 _on_menu 統一釋放（4.8 remove_from_group 群組
+	# 改名 bug：只能釋放物件讓群組歸屬隨之消失），這裡直接換場。
+	_on_menu()

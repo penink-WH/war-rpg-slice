@@ -10,6 +10,8 @@ const CAMERA_PITCH_MAX := 0.9
 const MOUSE_SENSITIVITY_DEFAULT := 0.0025
 const HIT_KNOCKBACK := 2.0
 const RESPAWN_DELAY := 2.5
+## 死亡結算面板顯示多久後自動回到主選單（玩家不必用滑鼠點按鈕）
+const DEFEAT_MENU_DELAY := 4.0
 const SAVE_PATH := "user://save1.json"
 const SETTINGS_PATH := "user://settings.cfg"
 const ENGINE_VERSION := "0.1.0"

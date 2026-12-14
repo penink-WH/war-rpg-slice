@@ -86,6 +86,13 @@ var _proj_target: Node3D = null
 
 
 func _physics_process(delta: float) -> void:
+	# Die 狀態（結算/重生等待）不跑 AI：MonsterAI 每幀按決策重設 velocity，
+	# 父級 state 歸零壓不住（實測死亡後仍滑步）。velocity 歸零由
+	# CharacterBase._physics_process 的 Die 閘門統一處理。
+	if machine != null and machine.current != null \
+			and StringName(String(machine.current.name)) == &"Die":
+		super(delta)
+		return
 	super(delta)
 	if not _sweeps.is_empty():
 		var i := _sweeps.size()

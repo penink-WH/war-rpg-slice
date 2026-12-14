@@ -1,5 +1,7 @@
 extends Node
 ## 全局遊戲狀態中樞（訊號向上、呼叫向下）
+## process_mode=ALWAYS：LOST 結算會暫停場景樹，遊戲層倒數（回主選單）
+## 必須在暫停中繼續走
 
 signal player_hp_changed(hp: float, max_hp: float)
 signal player_mana_changed(mana: float, max_mana: float)
@@ -9,6 +11,8 @@ signal item_collected(item_name: String, count: int)
 signal quest_completed(quest_id: StringName)
 signal game_won
 signal game_lost
+## 戰敗結算倒數結束（遊戲層計時，綁 autoload 進主場景樹，暫停後照走）
+signal defeat_timeout
 
 enum AppState { BOOT, MENU, PLAYING, PAUSED, WON, LOST }
 
@@ -16,7 +20,13 @@ var state: int = AppState.BOOT
 var monsters_alive := 0
 var monsters_total := 0
 var relics_collected := 0
+var _defeat_timer := 0.0
 const RELICS_REQUIRED := 3
+
+
+func _ready() -> void:
+	# LOST 結算會暫停場景樹（AI 停止追殺屍體）；遊戲層倒數必須照走
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func start_game() -> void:
@@ -24,6 +34,7 @@ func start_game() -> void:
 	monsters_alive = 0
 	monsters_total = 0
 	relics_collected = 0
+	_defeat_timer = 0.0
 
 
 ## 清除上一局殘留的怪物與遺物（重開場景前呼叫）。
@@ -78,8 +89,26 @@ func _check_victory() -> void:
 func on_player_died() -> void:
 	if state == AppState.PLAYING:
 		state = AppState.LOST
+		_defeat_timer = Constants.DEFEAT_MENU_DELAY
 		player_died.emit()
 		game_lost.emit()
+
+
+## 戰敗倒數回主選單（掛 autoload 的 _process：process_mode=ALWAYS，
+## 結算暫停場景樹時倒數照走；計時器綁場景節點會在換場時靜默消失）
+func _process(delta: float) -> void:
+	# 結算/換場（_on_retry / _on_menu / _on_defeat_timeout）第一步都把 state
+	# 切離 LOST，這裡同步取消待觸發的倒數——否則 4 秒計時器會在玩家已經
+	# 「重新開始」或「回到選單」後再發作，把新戰役踢回主選單
+	if state != AppState.LOST:
+		_defeat_timer = 0.0
+		return
+	if _defeat_timer < 0.0:
+		return
+	_defeat_timer -= delta
+	if _defeat_timer <= 0.0:
+		_defeat_timer = -1.0
+		defeat_timeout.emit()
 
 
 func set_paused(paused: bool) -> void:
