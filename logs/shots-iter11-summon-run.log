@@ -1,0 +1,16 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M4 Max
+
+DBG pending (1.865264, 0.100825, 0.631849)
+DBG pending (1.458709, 0.100825, -1.400514)
+WARNING: Godot 3.x SpatialMaterial remapped parameter not found: #æ³é£æ¯è²¼å°åéæè²¼è±ï¼åå°é¢åæ·±åº¦æåºå±¤æè¢«æåºï¼å¯¦æ¸¬ï¼#ä¸è¨­render_priorityæè¢«å¬åé«é°å½±/å°é¢é®èè¥é±è¥ç¾ï¼render_priority
+     at: _set (scene/resources/material.cpp:4153)
+     GDScript backtrace (most recent call first):
+         [0] _release_summons (res://scripts/ai/MonsterStates.gd:229)
+         [1] _boss_fight (res://scripts/ai/MonsterStates.gd:141)
+         [2] update (res://scripts/ai/MonsterStates.gd:99)
+         [3] update (res://scripts/characters/StateMachine.gd:51)
+         [4] _physics_process (res://scripts/characters/CharacterBase.gd:95)
+         [5] _physics_process (res://scripts/ai/MonsterAI.gd:89)
+DBG landed f=787 boss=(0.0, 0.000825, 0.0)
+DBG fx SummonBurst (1.865264, 0.220825, 0.631849)

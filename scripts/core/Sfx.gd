@@ -22,12 +22,12 @@ static func play(sound: StringName, volume_db := 0.0, pitch := 1.0) -> void:
 	_play(sound, null, volume_db, pitch)
 
 
-## 3D 播放（世界內定位音效）
-static func play_at(sound: StringName, pos: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
-	_play(sound, pos, volume_db, pitch)
+## 3D 播放（世界內定位音效）。delay_sec>0 時延後播放（用於疊層時機）
+static func play_at(sound: StringName, pos: Vector3, volume_db := 0.0, pitch := 1.0, delay_sec := 0.0) -> void:
+	_play(sound, pos, volume_db, pitch, delay_sec)
 
 
-static func _play(sound: StringName, pos: Variant, volume_db: float, pitch: float) -> void:
+static func _play(sound: StringName, pos: Variant, volume_db: float, pitch: float, delay_sec := 0.0) -> void:
 	_ready_bus()
 	var tree := (Engine.get_main_loop() as SceneTree)
 	if tree == null or tree.root == null:
@@ -53,7 +53,10 @@ static func _play(sound: StringName, pos: Variant, volume_db: float, pitch: floa
 	if player.get_parent() == null:
 		tree.root.add_child(player)
 	player.finished.connect(player.queue_free)
-	player.play()
+	if delay_sec > 0.0:
+		player.play(delay_sec)
+	else:
+		player.play()
 
 
 static func _get_stream(sound: StringName) -> AudioStream:

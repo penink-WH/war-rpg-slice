@@ -109,9 +109,19 @@
 - 天空頂部偏灰白，可再加深 sky_top_color。（舊）
 
 ### 下輪待辦（iter-12）
+- ~~怒吼鏡頭微震＋怒吼聲波特效。~~ → iter-13
+- 玩家死亡路徑的 BOSS 行為檢查。
+- ~~sword_whoosh / spell_whoosh 接入播放（Sfx 註冊＋揮空觸發）＋補 .import。~~ → iter-12 已完成
+- 天空頂部偏灰白，可再加深 sky_top_color。（舊）
+
+## iter-12：sword_whoosh／spell_whoosh 接入播放（2026-12-15）
+- 詳見 `logs/iteration-12.md`。驗證鏈全過：import 0 錯 → 真跑 0 錯 → whoosh（新）/ability/smoke/save/audio/bgm_loop/boss/summon_fx 八測 PASS → macOS export 82MB → 四張截圖視覺模型逐張檢查（全繁中、無 emoji、無破圖）。
+- 新增：`Sfx.play_at(..., delay_sec)` 延後播放；挥剑＝swing 低頻＋延後 whoosh 高頻雙層；施法＝cast＋延後 spell_whoosh 風聲；`tests/whoosh_test.gd`。
+- 關鍵雷（必讀）：**`AudioStreamPlayer3D` 沒有 `is_finished()`**（play(delay) 期間 `is_playing()` 為 true）；**全 static 的 `class_name Sfx` 不能 `Sfx.has_method()`**（parse error），測 static 門面直接呼叫函式。
+
+### 下輪待辦（iter-13）
 - 怒吼鏡頭微震＋怒吼聲波特效。
 - 玩家死亡路徑的 BOSS 行為檢查。
-- sword_whoosh / spell_whoosh 接入播放（Sfx 註冊＋揮空觸發）＋補 .import。
 - 天空頂部偏灰白，可再加深 sky_top_color。（舊）
 
 ## iter-10：BOSS 觸發式戰鬥＋屏幕頂部血條（2026-12-15）

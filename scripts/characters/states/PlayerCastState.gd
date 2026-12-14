@@ -44,6 +44,8 @@ func _spawn(ab: AbilityData, p: PlayerController) -> void:
 	var dir := -Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z).normalized()
 	proj.launch(dir, ab.damage, p, ab.hit_vfx)
 	Sfx.play_at(&"fireball_cast", muzzle, -2.0, 1.1)
+	# 施法風聲：延後到出手瞬間，與 cast 音疊層
+	Sfx.play_at(&"spell_whoosh", muzzle, -6.0, 0.9, ab.hit_delay * 0.5)
 
 
 func exit() -> void:

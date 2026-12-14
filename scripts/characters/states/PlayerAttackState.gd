@@ -35,6 +35,9 @@ func update(delta: float) -> void:
 func _sweep(ab: AbilityData) -> void:
 	var p := char as PlayerController
 	Sfx.play_at(&"sword_swing", p.global_position, -6.0)
+	# whoosh 延後到揮擊中段，與 swing 低頻疊成双层挥剑声
+	Sfx.play_at(&"sword_whoosh", p.global_position, -8.0,
+		0.75, ab.hit_delay * 0.6)
 	var dmg := ab.damage * (p.stats.attack_damage_mult if p.stats else 1.0)
 	var hits := CombatSystem.melee_sweep(
 		char.get_tree(), p, -Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z),
