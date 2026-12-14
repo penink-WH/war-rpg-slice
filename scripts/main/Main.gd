@@ -50,18 +50,38 @@ func _ready() -> void:
 
 
 ## 背景音樂：進 Main 時播一次，跨場景切回由 autoload 管（此處簡化：Main 內循環）
+const BGM_PATH := "res://assets/audio/bgm/battle_field.wav"
+
+## BGM 循環點（sample）：實測本曲為 3 小節（3 秒）樂句循環——逐週期逐 sample
+## 比對一致；循環點設在整檔末端會在小節中段硬切回开头產生咔聲。
+## 依 sample 精算：44100Hz × 3s = 132300。
+const BGM_LOOP_END_SAMPLES := 132300
+
+
+## 取得 BGM 串流並把循環點蓋成精算值。import 檔（edit/loop_*）只對「匯出後」
+## 的 .sample 生效，editor 執行期走源頭 WAV（loop 標記全 0）——執行期一律
+## 自己設，兩種模式才一致。
+static func load_bgm() -> AudioStreamWAV:
+	if not ResourceLoader.exists(BGM_PATH):
+		return null
+	var st := load(BGM_PATH) as AudioStreamWAV
+	if st == null:
+		return null
+	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	st.loop_begin = 0
+	st.loop_end = clampi(BGM_LOOP_END_SAMPLES, 0, st.data.size() / 2)
+	return st
+
+
 func _start_bgm() -> void:
 	if get_node_or_null("Bgm") != null:
 		return
-	if not ResourceLoader.exists("res://assets/audio/bgm/battle_field.wav"):
+	var stream := load_bgm()
+	if stream == null:
 		return
 	var p := AudioStreamPlayer.new()
 	p.name = "Bgm"
-	p.stream = load("res://assets/audio/bgm/battle_field.wav")
-	if p.stream is AudioStreamWAV:
-		p.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		p.stream.loop_begin = 0
-		p.stream.loop_end = p.stream.data.size() / 2
+	p.stream = stream
 	p.volume_db = -14.0
 	p.bus = "Master"
 	add_child(p)

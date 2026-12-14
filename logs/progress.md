@@ -86,7 +86,13 @@
 - 範圍：HUD.gd 動態字串＋HUD/Pause/Main/Settings 四個 .tscn 的 text。掃描確認 scripts/scenes 可見字串零簡體。
 
 ### 下輪待辦
-- BGM 循環點改依 sample 精算。（舊）
+- BGM 循環點改依 sample 精算。（舊）→ iter-8 已完成
 - 天空頂部偏灰白，可再加深 sky_top_color。
 - 玩法深度：任務目標僅「殺怪＋撿聖物」，可加 BOSS 或波次壓力提升切片完整度。
-- README_BUILD.md 與 store 素材清單（Steam-ready 交付項）若尚未齊全需補。
+- README_BUILD.md 與 store 素材清單（Steam-ready 交付項）若尚未齊全需補。→ iter-8 已完成
+
+## iter-8：三招式資料驅動補齊＋BGM 循環精算＋交付文件（2026-12-15）
+- 詳見 `logs/iteration-8.md`。驗證鏈全過：import → 真跑 0 錯 → smoke PASS（632/89/6/3）→ save/audio/bgm_loop/ability 四測 PASS → macOS export 78MB（unzip 驗 universal＋版本 0.1.0＋adhoc 簽名）→ 四張截圖視覺逐張檢查合格。
+- 新增：Dodge.tres（閃避進 try_cast 統一冷卻/耗藍入口）＋HUD 閃避冷卻列、Main.load_bgm() 循環點 132300 sample（實測 3 秒樂句精確重複；import 檔 loop 只影響匯出物，執行期必須自己設）、README_BUILD.md、STORE_ASSETS.md、export_presets 版本號、tests/ability_test.gd＋bgm_loop_test.gd。
+- 修正：截圖清場觸發結算面板殘留 → ScreenshotMode 清場後state 復位＋隱藏 ResultPanel。
+- 關鍵雷（必讀）：`.import` 的 `edit/loop_*` 不影響 editor 執行期（走源頭 WAV）；截圖前清怪會連帶打勝仗。

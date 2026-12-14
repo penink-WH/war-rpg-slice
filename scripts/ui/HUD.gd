@@ -6,6 +6,7 @@ extends Control
 @onready var quest_label: Label = %QuestLabel
 @onready var slash_cd: Label = %SlashCd
 @onready var fire_cd: Label = %FireCd
+@onready var dodge_cd: Label = %DodgeCd
 @onready var result_panel: Panel = %ResultPanel
 @onready var result_label: Label = %ResultLabel
 @onready var new_record_label: Label = %NewRecordLabel
@@ -53,6 +54,7 @@ func _process(_delta: float) -> void:
 	if _player != null:
 		slash_cd.text = _cd_text(_player, &"slash", "左鍵 斬擊")
 		fire_cd.text = _cd_text(_player, &"fireball", "E 火球")
+		dodge_cd.text = _cd_text(_player, &"dodge", "空白鍵 閃避")
 
 
 func _cd_text(p: PlayerController, id: StringName, label_s: String) -> String:

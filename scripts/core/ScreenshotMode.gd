@@ -126,6 +126,13 @@ func _process(_delta: float) -> void:
 			for m in get_tree().get_nodes_in_group("hostile_monster"):
 				if m is Node:
 					m.queue_free()
+			# 怪清掉後 _check_victory 可能判定過關結算（ResultPanel 蓋住畫面），
+			# 截圖前把狀態搬回 PLAYING 並關面板（正式遊戲不會在截圖時清場）
+			GameManager.state = GameManager.AppState.PLAYING
+			var hud := scene.get_node_or_null("HUD")
+			var rp := hud.get_node_or_null("%ResultPanel") if hud != null else null
+			if rp != null:
+				rp.visible = false
 			# 清場是 queue_free，等兩幀讓節點真的離樹
 			await get_tree().process_frame
 			await get_tree().process_frame

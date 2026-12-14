@@ -58,7 +58,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if abilities.size() > 1:
 			try_cast(abilities[1])
 	elif event.is_action_pressed("dodge"):
-		machine.transition(&"Dodge")
+		# 走統一入口：有冷卻/魔力檢查（Dodge.tres 資料驅動），冷卻中不放無敵滾
+		if abilities.size() > 2:
+			try_cast(abilities[2])
+		else:
+			machine.transition(&"Dodge")
 
 
 func _physics_process(delta: float) -> void:
@@ -83,6 +87,13 @@ func can_use(ab: AbilityData) -> bool:
 func try_cast(ab: AbilityData) -> bool:
 	if not can_use(ab):
 		return false
+	if ab.attack_type == &"dodge":
+		# 閃避不進攻擊/施法狀態：扣藍進冷卻後直接走狀態機 Dodge
+		if not spend_mana(ab.mana_cost):
+			return false
+		cooldowns[ab.id] = ab.cooldown
+		machine.transition(&"Dodge")
+		return true
 	if not spend_mana(ab.mana_cost):
 		return false
 	cooldowns[ab.id] = ab.cooldown

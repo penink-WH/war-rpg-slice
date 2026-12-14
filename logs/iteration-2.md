@@ -1,6 +1,6 @@
 # Iteration 2 — 存檔/讀檔、暫停與主選單、SFX/BGM、設定持久化
 
-日期：2026-12-14 ｜ 驗證鏈：parse ✅ → save_test PASS ✅ → smoke PASS ✅ → macOS export ✅ → 截圖看圖 ✅
+日期：2026-12-14 ｜ 驗證鏈：parse 通過 → save_test PASS 通過 → smoke PASS 通過 → macOS export 通過 → 截圖看圖 通過
 
 ## 做了什麼
 
