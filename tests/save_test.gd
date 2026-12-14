@@ -42,7 +42,7 @@ func _process(_delta: float) -> bool:
 	if _phase == 0 and _frames == 60:
 		# 模擬戰況：殺 2 隻怪、拾 1 顆聖物（走真實拾取路徑：先摘群組再報帳），然後存檔
 		var mons := get_nodes_in_group("hostile_monster")
-		if mons.size() < 6:
+		if mons.size() < 7:
 			return false
 		for i in 2:
 			gm.on_monster_died(mons[i])
@@ -69,7 +69,7 @@ func _process(_delta: float) -> bool:
 		_frames = 0
 	if _phase == 1 and _frames == 15:
 		# 過渡期（Main 已清、新的未建）：補發一次計數訊號，讓 HUD 顯示
-		# 「0/6」而非上一局殘留的 4/6（重建後 SpawnSystem 會重新累加回正）
+		# 「0/7」而非上一局殘留的 5/7（重建後 SpawnSystem 會重新累加回正）
 		gm.monsters_alive = 0
 		gm.monster_count_changed.emit(0, 0)
 		_start_main(true)
@@ -84,17 +84,17 @@ func _process(_delta: float) -> bool:
 		var relics := get_nodes_in_group("relic").size()
 		var player := _main.get_node_or_null("Player")
 		var ok := true
-		print("SAVETEST monsters_alive=", monsters, " (expect 4)",
+		print("SAVETEST monsters_alive=", monsters, " (expect 5)",
 			" relics=", relics, " (expect 2)",
 			" hp=", player.hp if player else -1, " (expect 55)",
-			" total=", gm.monsters_total, " (expect 6)")
-		if monsters != 4:
+			" total=", gm.monsters_total, " (expect 7)")
+		if monsters != 5:
 			ok = false
 		if relics != 2:
 			ok = false
 		if player == null or absf(player.hp - 55.0) > 0.01:
 			ok = false
-		if gm.monsters_total != 6 or gm.monsters_alive != 4:
+		if gm.monsters_total != 7 or gm.monsters_alive != 5:
 			ok = false
 			print("  alive=", gm.monsters_alive)
 		print("SAVETEST ", "PASS" if ok else "FAIL")

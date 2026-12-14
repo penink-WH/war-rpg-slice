@@ -7,6 +7,7 @@ build/
 
 # 截圖（測試產物，不入版控）
 shots/
+logs/shots-*/
 
 # 除錯臨時檔
 tests/dbg*

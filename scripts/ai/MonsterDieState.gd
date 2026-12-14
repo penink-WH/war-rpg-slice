@@ -18,7 +18,11 @@ func enter(_event: Variant = null) -> void:
 		_notified = true
 		char.died.emit()
 		GameManager.on_monster_died(char)
-		Sfx.play_at(&"monster_die", char.global_position, -3.0)
+		if char.is_boss:
+			# BOSS：怒吼取代一般死亡音效、播更久（體積大）
+			Sfx.play_at(&"boss_roar", char.global_position, 0.0)
+		else:
+			Sfx.play_at(&"monster_die", char.global_position, -3.0)
 
 
 func update(delta: float) -> void:

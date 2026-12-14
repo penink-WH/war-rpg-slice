@@ -7,6 +7,12 @@ extends Node3D
 @export var warriors := 4
 @export var mages := 2
 @export var relics := 3
+## BOSS（亡靈將領）：場景 + 生成點（北門外，玩家出生點的對面）
+@export var boss_scene: PackedScene
+## BOSS 鎮守點：北側旗幟前（南門是玩家出生方向，遙遙相對）
+@export var boss_pos := Vector3(0, 0.1, ARENA_SPAWN_Z)
+
+const ARENA_SPAWN_Z := 4.2
 
 var _world: Node3D = null
 var _spawned := false
@@ -31,11 +37,13 @@ func spawn_all() -> void:
 	var i := 0
 	# 讀檔合併：跳過前 skip_monsters 隻（視為已擊殺）、只補剩下的聖物。
 	# register_monster 會把 total 重新累加，因此讀檔對帳要先歸零。
+	# 注意：BOSS 排在最後生成，存檔 killed <= 基礎敵數時 BOSS 照生，
+	# killed > 基礎敵數代表含 BOSS，_spawn_boss 自行跳過。
 	if _skip_monsters > 0 or _skip_relics > 0:
 		GameManager.monsters_total = 0
 		GameManager.monsters_alive = 0
 	var total_mons := warriors + mages
-	for k in range(_skip_monsters, total_mons):
+	for k in range(mini(_skip_monsters, total_mons), total_mons):
 		var is_warrior := k < warriors
 		var pos := _far_point(points, k, player_pos)
 		_spawn(warrior_scene if is_warrior else mage_scene, pos)
@@ -60,11 +68,34 @@ func spawn_all() -> void:
 					away = Vector3(cos(ang), 0.0, sin(ang))
 				r.position = (pp + away.normalized() * 1.5) + Vector3(0, 0.6, 0)
 		get_parent().add_child(r)
+	_spawn_boss()
+
+
+## BOSS 生成：讀檔時若存檔總數已含 BOSS（>= 基礎敵數＋1）視為已擊殺，跳過。
+## BOSS 不佔普通生成點、不参与 _spread（體型大、固定鎮守北門）。
+func _spawn_boss() -> void:
+	if boss_scene == null:
+		return
+	if _skip_monsters > warriors + mages:
+		return
+	var b := boss_scene.instantiate()
+	if b == null or not (b is MonsterAI):
+		if b != null:
+			b.free()
+		return
+	b.position = boss_pos
+	# 注入召喚場景（避免 BoneWarlord.tscn 反向引用 SkeletonWarrior.tscn）
+	var st := b.get_node_or_null("StateMachine/Main")
+	if st != null and warrior_scene != null:
+		st.set("summon_scene", warrior_scene)
+	get_parent().add_child(b)
+	GameManager.register_monster(b)
 
 
 ## 讀檔後由 Main.gd 在 spawn_all() 前設定：跳過已擊殺怪物與已拾取聖物的數量
 func set_skip_counts(skip_monsters: int, skip_relics: int) -> void:
-	_skip_monsters = clampi(skip_monsters, 0, warriors + mages)
+	# 上限含 BOSS（總數 = warriors + mages + 1）
+	_skip_monsters = clampi(skip_monsters, 0, warriors + mages + 1)
 	_skip_relics = clampi(skip_relics, 0, relics)
 
 
@@ -109,9 +140,16 @@ func _spread(pos: Vector3) -> Vector3:
 func _spawn(ps: PackedScene, pos: Vector3) -> void:
 	if ps == null:
 		return
-	var m := ps.instantiate() as MonsterAI
-	if m == null:
+	var m := ps.instantiate()
+	if not (m is MonsterAI):
+		# --script（headless test）模式下 class_name 不在全域命名空間，
+		# `as MonsterAI` 會得到 null——改 duck-typing，只認 register 訊號路徑
+		if m != null:
+			m.free()
 		return
-	m.position = _spread(pos) + Vector3(0, 0.1, 0)
-	get_parent().add_child(m)
-	GameManager.register_monster(m)
+	var mon := m as MonsterAI
+	if mon == null:
+		mon = m
+	mon.position = _spread(pos) + Vector3(0, 0.1, 0)
+	get_parent().add_child(mon)
+	GameManager.register_monster(mon)

@@ -77,10 +77,14 @@ func _on_mana(mp: float, max_mp: float) -> void:
 func _update_quest() -> void:
 	var relics_left := get_tree().get_nodes_in_group("relic").size()
 	var relic_done := maxi(0, GameManager.RELICS_REQUIRED - relics_left)
-	quest_label.text = "任務：擊敗骷髏（剩 %d）｜拾取聖物 %d/%d" % [
+	var boss_alive := not get_tree().get_nodes_in_group("boss_warlord").is_empty()
+	var quest := "任務：擊敗骷髏（剩 %d）｜拾取聖物 %d/%d" % [
 		GameManager.monsters_alive,
 		mini(relic_done, GameManager.RELICS_REQUIRED),
 		GameManager.RELICS_REQUIRED]
+	if boss_alive:
+		quest += "｜亡靈將領仍在場上"
+	quest_label.text = quest
 
 
 func _show_result(won: bool) -> void:

@@ -16,6 +16,9 @@ var _in_game_frame := 0
 var _menu_ready := false
 var _settings_shot := false
 var _pause_shot := false
+var _keep_monsters := false
+var _boss_framing := false
+var _frozen: Array = []
 const MAX_SHOTS := 3
 const ANGLES := [0.0, PI * 0.66, PI * 1.33]
 
@@ -28,6 +31,10 @@ func _enter_tree() -> void:
 			_settings_shot = true
 		elif args[i] == "--pause-shot":
 			_pause_shot = true
+		elif args[i] == "--boss-shot":
+			# BOSS 驗收用：保留怪物、把玩家傳送到 BOSS 前方構圖（避免追擊怪貼臉）
+			_keep_monsters = true
+			_boss_framing = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -60,6 +67,11 @@ func _on_menu_ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# --boss-shot：被凍結的小怪每幀歸零速度（AI 每幀覆寫 velocity，必須在這裡壓）
+	for f in _frozen:
+		if is_instance_valid(f):
+			f.velocity.x = 0.0
+			f.velocity.z = 0.0
 	_frames += 1
 	# 選單背景（SubViewport 世界）建好前不截：切場景那幀 Viewport 還是全黑。
 	# 後備：超過 600 幀仍未收到 backdrop_ready 也照截，避免整個流程卡死
@@ -121,11 +133,29 @@ func _process(_delta: float) -> void:
 		# 截圖目的是驗收場景與角色——先把怪清場（同 GameManager.clear_world_entities
 		# 的正式路徑），否則 AI 追著玩家跑，相機繞位必然被怪物貼臉遮擋（iter-6 實測）
 		if _shots == 0:
+			if _boss_framing:
+				# BOSS 構圖：把「玩家＋BOSS」整體搬到南門前空旷區（南門是
+				# 玩家出生方向），其餘怪凍在原出生點。CharacterBody3D 沒有
+				# freeze（那是 RigidBody 的），停用方式＝移除碰撞層（不再阻擋）
+				# ＋每幀把速度歸零（見 _process 的 _frozen 處理），AI 原地待命不追擊。
+				var bs := get_tree().get_first_node_in_group("boss_warlord") as Node3D
+				if bs != null:
+					var shift := Vector3(0, 0, -11.2)
+					player.global_position = bs.global_position + shift + Vector3(0, 0.1, -3.4)
+					bs.global_position += shift
+					bs.rotation.y = PI
+					for m in get_tree().get_nodes_in_group("hostile_monster"):
+						if m is Node3D and m != bs:
+							var mm := m as MonsterAI
+							if mm != null:
+								mm.collision_layer = 0
+								_frozen.append(mm)
 			# 只清怪物（hostile_monster 群組），保留聖物與道具讓截圖呈現完整場景。
 			# 不用 GameManager.clear_world_entities()——它連玩家一起清（是換場用的）
-			for m in get_tree().get_nodes_in_group("hostile_monster"):
-				if m is Node:
-					m.queue_free()
+			if not _keep_monsters:
+				for m in get_tree().get_nodes_in_group("hostile_monster"):
+					if m is Node:
+						m.queue_free()
 			# 怪清掉後 _check_victory 可能判定過關結算（ResultPanel 蓋住畫面），
 			# 截圖前把狀態搬回 PLAYING 並關面板（正式遊戲不會在截圖時清場）
 			GameManager.state = GameManager.AppState.PLAYING

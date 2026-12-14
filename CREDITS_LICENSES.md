@@ -7,7 +7,7 @@
 | 素材 | 來源 | 授權 | 用途 |
 |---|---|---|---|
 | KayKit Adventurers（Knight.glb 等） | Kay Lousber – kaykit.itch.io/kaykit-adventurers (itch.io/free) | CC0 | 玩家角色（騎士）＋動畫 |
-| KayKit Skeletons（Skeleton_Warrior / Skeleton_Mage） | Kay Lousber – kaykit.itch.io/kaykit-skeletons | CC0 | 怪物（骷髏戰士／法師）＋動畫 |
+| KayKit Skeletons（Skeleton_Warrior / Skeleton_Mage） | Kay Lousber – kaykit.itch.io/kaykit-skeletons | CC0 | 怪物（骷髏戰士／法師）＋動畫；BOSS「亡靈將領」重用 Skeleton_Warrior 模型與 2H_Melee_Attack_Spin 動畫（放大＋红光特效） |
 | KayKit Dungeon Remastered（floors / walls / props） | Kay Lousber – kaykit.itch.io/kaykit-dungeon-remastered | CC0 | 地形地磚、石牆、柱子、木桶、旗幟、火把、圣物（shield_badge） |
 | Kenney Fantasy Town（tree / rock / fence 系列） | Kenney – kenney.nl/assets/fantasy-town (Kenney.nl） | CC0 | 場景道具：樹、岩石 |
 
@@ -21,7 +21,7 @@
 
 | 素材 | 來源 | 授權 |
 |---|---|---|
-| assets/audio/sfx/*.wav（sword_swing / fireball_cast / hit_impact / monster_die / pickup / dodge） | 本專案以 Python 程序化合成（無外部樣本） | CC0（本專案原創） |
+| assets/audio/sfx/*.wav（sword_swing / fireball_cast / hit_impact / monster_die / pickup / dodge / boss_summon / boss_roar） | 本專案以 Python 程序化合成（無外部樣本） | CC0（本專案原創） |
 | assets/audio/bgm/battle_field.wav | 本專案以 Python 程序化合成（無外部樣本） | CC0（本專案原創） |
 
 ## 說明

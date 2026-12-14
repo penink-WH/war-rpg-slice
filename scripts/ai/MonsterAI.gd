@@ -8,10 +8,13 @@ extends CharacterBase
 @export var projectile_damage := 12.0
 @export var projectile_scene: PackedScene
 @export var cast_mana_cost := 10.0
+## 基礎近戰攻擊力（BOSS 場景覆寫提高）
+@export var base_melee_damage := 8.0
+## 直接指定動畫片段覆蓋 anim_map（BOSS 用旋擊取代普通揮砍）
+var _anim_override := {}
 
 var target: Node3D = null
-var _sweep_due := 0.0
-var _sweep_damage := 0.0
+var _sweeps: Array = []
 var _cast_pending := false
 
 
@@ -43,12 +46,26 @@ func sight_range_sq() -> float:
 
 
 func melee_damage() -> float:
-	return 8.0 * (stats.attack_damage_mult if stats else 1.0)
+	return base_melee_damage * (stats.attack_damage_mult if stats else 1.0)
 
 
-func schedule_melee_sweep(delay: float, damage: float) -> void:
-	_sweep_due = delay
-	_sweep_damage = damage
+## 播一個 anim_map 之外的片段（BOSS 旋擊）
+func play_state_named(clip: StringName) -> void:
+	if anim == null or not anim.has_animation(clip):
+		return
+	anim_override[&"Attack"] = clip
+	anim.play(clip, -0.1, Animation.LOOP_NONE)
+
+
+## 排一個延遲近戰判定。支援多發（BOSS 旋擊掃兩圈）。
+## reach/angle_rad 可放最後兩個參數（BOSS 大範圍 360 度）
+func schedule_melee_sweep(delay: float, damage: float, reach := 0.0, angle_rad := 0.0) -> void:
+	_sweeps.append({
+		"due": delay,
+		"damage": damage,
+		"reach": reach if reach > 0.0 else melee_reach,
+		"cos_half": cos((angle_rad if angle_rad > 0.0 else deg_to_rad(120.0)) * 0.5),
+	})
 
 
 func cast_cost() -> float:
@@ -70,11 +87,17 @@ var _proj_target: Node3D = null
 
 func _physics_process(delta: float) -> void:
 	super(delta)
-	if _sweep_due > 0.0:
-		_sweep_due -= delta
-		if _sweep_due <= 0.0 and hp > 0.0 and target != null and is_instance_valid(target):
-			CombatSystem.melee_sweep(get_tree(), self, -global_transform.basis.z,
-				melee_reach, cos(deg_to_rad(60.0)), CombatSystem.FACTION_PLAYER, _sweep_damage)
+	if not _sweeps.is_empty():
+		var i := _sweeps.size()
+		while i > 0:
+			i -= 1
+			var s: Dictionary = _sweeps[i]
+			s["due"] -= delta
+			if s["due"] <= 0.0:
+				_sweeps.remove_at(i)
+				if hp > 0.0:
+					CombatSystem.melee_sweep(get_tree(), self, -global_transform.basis.z,
+						s["reach"], s["cos_half"], CombatSystem.FACTION_PLAYER, s["damage"])
 	if _cast_pending:
 		_spawn_proj_at -= delta
 		if _spawn_proj_at <= 0.0:

@@ -96,3 +96,14 @@
 - 新增：Dodge.tres（閃避進 try_cast 統一冷卻/耗藍入口）＋HUD 閃避冷卻列、Main.load_bgm() 循環點 132300 sample（實測 3 秒樂句精確重複；import 檔 loop 只影響匯出物，執行期必須自己設）、README_BUILD.md、STORE_ASSETS.md、export_presets 版本號、tests/ability_test.gd＋bgm_loop_test.gd。
 - 修正：截圖清場觸發結算面板殘留 → ScreenshotMode 清場後state 復位＋隱藏 ResultPanel。
 - 關鍵雷（必讀）：`.import` 的 `edit/loop_*` 不影響 editor 執行期（走源頭 WAV）；截圖前清怪會連帶打勝仗。
+
+## iter-9：BOSS「亡靈將領 BoneWarlord」（2026-12-15）
+- 詳見 `logs/iteration-9.md`。驗證鏈全過：真跑 0 錯 → smoke PASS（625/89/**7**/3）→ save（total 7/alive 5）/ability/audio/bgm_loop/**boss_test（新）** 五測 PASS → macOS export 81MB（解包確認 pck 內含 BoneWarlord＋boss_summon＋boss_roar）→ `--boss-shot` 截圖視覺看圖：巨大骷髏＋紅橙光暈進鏡、任務列「亡靈將領仍在場上」逐字正確、menu 全繁中、無破圖重疊。
+- 新增：BoneWarlord.tres（HP 220／damage×1.8）＋.tscn（scale 1.25≈2.6m、紅眼光＋DreadAura、is_boss）；Kind.BOSS 狀態（2H_Melee_Attack_Spin 旋擊 360 度 reach 3.0、每 12s 召喚 2 骷髏）；CharacterBase.anim_override＋on_anim_finished 轉發；MonsterAI 多發 sweep 佇列；boss_summon/boss_roar 程序化音效（CREDITS 已記）；HUD 任務列 BOSS 提示；ScreenshotMode --boss-shot。
+- 讀檔相容：BOSS 計入 monsters_total（6→7），skip 上限 warriors+mages+1，超過視為已擊殺。
+- 關鍵雷（必讀）：**CharacterBody3D 沒有 freeze**（RigidBody 專屬），停怪=collision_layer 0＋每幀歸零 velocity；**`_ready` 時 anim_override 仍空**，boss 群組要靠場景 export is_boss 不能靠 anim_override；HUD（非 Node3D）要 `get_tree().get_nodes_in_group()`；macOS 匯出 pck 名是「<專案名>.pck」非 data.pck；`--script` 模式新代碼一律 duck-typing（`as MonsterAI` 失效）。
+
+### 下輪待辦
+- BOSS 戰前巡場＋玩家靠近才激活怒吼；召喚時播 Spawn_Ground_Skeletons 動畫。
+- 屏幕頂部 BOSS 血條。
+- 天空頂部偏灰白，可再加深 sky_top_color。（舊）

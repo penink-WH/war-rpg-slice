@@ -36,6 +36,11 @@ var anim: AnimationPlayer = null
 var model_root: Node3D = null
 var hurtbox: Hurtbox = null
 var machine: StateMachine = null
+## 狀態名 -> 片段的臨時覆蓋（MonsterAI.play_state_named 用）
+var anim_override: Dictionary = {}
+## 標記為 BOSS（場景設定；群組只能進樹前加，anim_override 在 _ready 時還是空，
+## 所以 boss 群組歸屬要靠這個 export，不能靠 anim_override）
+@export var is_boss := false
 
 
 func _ready() -> void:
@@ -68,6 +73,8 @@ func _ready() -> void:
 	# 且 faction 一律在進樹前設好（.tscn 或生成時），_ready 之後不再改。
 	if faction == CombatSystem.FACTION_MONSTER:
 		add_to_group("hostile_monster")
+		if is_boss:
+			add_to_group("boss_warlord")
 	else:
 		add_to_group("friendly_" + String(faction))
 	_enter_hook()
@@ -101,7 +108,9 @@ func face_direction(dir: Vector3, delta: float, speed_mult := 10.0) -> void:
 func play_state(state_name: StringName, loop := false) -> void:
 	if anim == null:
 		return
-	var clip: StringName = anim_map.get(state_name, &"")
+	var clip: StringName = anim_override.get(state_name, &"")
+	if clip == &"":
+		clip = anim_map.get(state_name, &"")
 	if clip == &"" or not anim.has_animation(clip):
 		return
 	if loop:
@@ -112,6 +121,12 @@ func play_state(state_name: StringName, loop := false) -> void:
 
 func _on_anim_finished(_name: String) -> void:
 	anim_finished.emit()
+	# 通知狀態機：非循環動畫播完（State.on_anim_finished 自選要不要理會）。
+	# 用字串呼叫：--script（headless test）模式下 class_name State 不在
+	# 全域命名空間，`is State` 會解析失敗（既有測試同惯例）。
+	if machine != null and machine.current != null \
+			and machine.current.has_method("on_anim_finished"):
+		machine.current.call("on_anim_finished")
 
 
 func _max_hp() -> float:
