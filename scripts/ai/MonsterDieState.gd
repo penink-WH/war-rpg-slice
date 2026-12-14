@@ -19,8 +19,13 @@ func enter(_event: Variant = null) -> void:
 		char.died.emit()
 		GameManager.on_monster_died(char)
 		if char.is_boss:
-			# BOSS：怒吼取代一般死亡音效、播更久（體積大）
+			# BOSS：怒吼取代一般死亡音效、播更久（體積大）＋聲波環＋鏡頭震動
 			Sfx.play_at(&"boss_roar", char.global_position, 0.0)
+			var ring := get_node_or_null("/root/RingFx")
+			if ring != null:
+				ring.call("spawn_roar_ring", char.global_position, 0.0)
+				ring.call("spawn_roar_ring", char.global_position, 0.35)
+			CameraShake.add_shake(0.35, 0.4)
 		else:
 			Sfx.play_at(&"monster_die", char.global_position, -3.0)
 

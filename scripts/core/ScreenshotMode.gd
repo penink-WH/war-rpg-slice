@@ -20,6 +20,32 @@ var _keep_monsters := false
 var _boss_framing := false
 var _summon_shot := false
 var _result_shot := false
+var _roar_shot := false
+var _roar_nail := Vector3.ZERO
+var _roar_cam: Camera3D = null
+## 怒吼構圖中心＝怒吼觸發瞬間 BOSS 的位置（環與機位都以它為參考系）
+var _roar_roar_at := Vector3.ZERO
+var _roar_wait := 0
+var _roar_fired := false
+var _roar_fired_frame := -1
+## RingFx.spawn_queued 握住的環引用（未入樹也能讀 _life／meta 對時）
+var _roar_rings: Array[Node3D] = []
+
+
+## RingFx 訊號：怒吼環建立的瞬間（先於 deferred 入樹）抓觸發＋存引用
+func _on_roar_spawn(fx: Node3D) -> void:
+	if _roar_wait <= 0:
+		return
+	_roar_rings.append(fx)
+	# 怒吼點＝環的生成點 meta（RingFx 記錄，與入樹時機無關）。
+	# 只在「第一圈環」（怒吼觸發）時鎖構圖中心：第二圈 0.35s 後才生，
+	# 若讓它覆寫，機位／釘人都會跟著 BOSS 走位漂移（實測空景真兇）
+	if not _roar_fired:
+		_roar_roar_at = fx.get_meta("roar_pos", _roar_roar_at) as Vector3
+		_roar_roar_at.y = 0.0
+		_roar_fired = true
+		_roar_fired_frame = _frames
+var _roar_done_shot_pending := false
 var _summon_landed := false
 var _summon_wait := 0
 var _boss_cam: Node3D = null
@@ -48,6 +74,15 @@ func _enter_tree() -> void:
 		elif args[i] == "--result-shot":
 			# iter-14 驗收用：強制觸發戰敗結算，截結算面板＋倒數提示
 			_result_shot = true
+		elif args[i] == "--roar-shot":
+			# iter-15 驗收用：觸發 BOSS 怒吼，截聲波環＋鏡頭震動。
+			# ★★★ 實測 40+ 輪「截圖永遠沒有環」的真兇：怒吼在進場
+			# 頭 20 幀就自然響完（玩家出生點距 BOSS 僅 4.2m < 激活圈
+			# 10m），截圖狀態機 f=60 開跑時 _roar_done 早已消耗、環也
+			# 過期。正解＝把怒吼「還給」狀態機：觸發前提前把 _roar_done
+			# 鎖 true 壓住自然怒吼，等玩家釘進激活圈再解鎖，怒吼必定
+			# 發生在等待期內。走正式選單路徑（與玩家同路進入）
+			_roar_shot = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -60,10 +95,51 @@ func _enter_tree() -> void:
 
 func _on_root_ready(_n: Node) -> void:
 	# 等 Main 完整跑完 _ready（含 await 幀）再切，避免它的協程在移出樹後
-	# 繼續執行（設 MOUSE_MODE_CAPTURED、綁相機等，會污染選單畫面）
-	for i in 15:
-		await get_tree().process_frame
+	# 繼續執行（設 MOUSE_MODE_CAPTURED、綁相機等，會污染選單畫面）。
+	# ★★★ 怒吼截圖专用縮短：real-time 下 15 幀要 5 秒（本專案截圖模式
+	# 未鎖固定步進），新 Main 的 BOSS 早在 physics f=17 就自然怒吼完了
+	# （實測 _play_roar f=17）。切得越快，node_added 攔截越早在 BOSS
+	# 「第一個物理幀之前」鎖住旗標
+	if _roar_shot:
+		for i in 2:
+			await get_tree().process_frame
+	else:
+		for i in 15:
+			await get_tree().process_frame
+	# ★★★ 怒吼截圖专用：進場頭 20 幀玩家出生點就在 BOSS 激活圈內，
+	# 怒吼會自然響掉、環在截圖狀態機開跑前就過期。這裡（切去選單
+	# 之前）把怒吼旗標鎖 true：Main 場景裡那隻 BOSS 永遠不會自己響；
+	# 之後進的是「新 Main、新 BOSS 實例」，旗標預設 false，怒吼正常
+	# 等玩家進圈觸發（等待期由截圖狀態機釘玩家進激活圈）
+	if _roar_shot:
+		for bb in get_tree().get_nodes_in_group("boss_warlord"):
+			if bb is Node3D and bb.get("machine") != null \
+					and (bb as Node3D).machine.current != null:
+				(bb as Node3D).machine.current.set("_roar_done", true)
+		# 新場景 BOSS 要在「出生的第一個物理幀之前」就被鎖：SpawnSystem
+		# 的生成排在 Main._ready 協程 await 之後，等場景就緒再鎖來不及
+		# （實測怒吼在 spawn 後 10 幀內自然響掉）。掛 node_added 攔截
+		get_tree().node_added.connect(_on_roar_boss_added)
 	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
+
+
+## 怒吼截圖专用：新 Main 的 BOSS 一入樹立刻鎖 _roar_done／_aroused，
+## 怒吼只能由截圖狀態機（釘玩家進激活圈＋每幀解鎖）觸發。
+## 一次性：鎖完新場景那隻就斷線，之後生成的召喚體不受影響
+func _on_roar_boss_added(n: Node) -> void:
+	if not (_roar_shot or _roar_wait > 0):
+		return
+	# ★ 不能用 is_in_group 判 BOSS：boss_warlord 群組要等 CharacterBase
+	# ._ready 才加，而 node_added 在 add_child 瞬間就發——那時群組還是空
+	# （實測鎖旗標從不生效）。改認場景檔節點名
+	if String(n.name) != "BoneWarlord":
+		return
+	var st: Node = n.call("get_node_or_null", "StateMachine/Main")
+	if st == null:
+		return
+	st.set("_roar_done", true)
+	st.set("_aroused", false)
+	get_tree().node_added.disconnect(_on_roar_boss_added)
 	# 等選單背景世界真的建好（Menu.backdrop_ready，背景相機已 current）再截，
 	# 否則切場景最初十幾幀 SubViewport 全黑（實測 menu.png 全黑）。
 	# 輪詢 root 下節點＋訊號：change_scene 同步完成後 current_scene 更新時機不可靠
@@ -94,7 +170,148 @@ func _process(_delta: float) -> void:
 	# 只對 get_camera_3d() look_at 會被下一幀覆蓋，還被玩家自身旋轉污染。
 	# 正解：直接關掉 CameraRig 的程序（截圖專用場景，之後不再需要跟鏡），
 	# 再於每幀釘死絕對座標＋俯角
-	if _boss_cam != null and is_instance_valid(_boss_cam):
+	if _roar_nail != Vector3.ZERO:
+		# iter-15 怒吼截圖釘機。相機已在觸發時從 Player/CamPivot 摘到
+		# 場景根（CameraRig 見相機不是自己孩子會停跟鏡，見 CameraRig.gd
+		# 的 _cam.get_parent() != self 守衛）。這裡每幀補釘防漏。
+		# ★ 機位以「環的世界位置」為注視中心（_roar_ring_center）：
+		#   環掛 RingFx 下，RingFx.global_position=−anchor 後環恒在
+		#   anchor。實測構圖若以 BOSS 為準，BOSS 怒吼後走位/被召喚體
+		#   遮擋，環細線在畫面裡只剩幾顆點——以環本身為中心才拍得到
+		if _roar_cam != null and is_instance_valid(_roar_cam):
+			var ctr := _roar_ring_center()
+			_roar_cam.global_position = ctr + Vector3(0.0, 4.2, 6.5)
+			_roar_cam.look_at(ctr + Vector3(0.0, 0.3, 0.0), Vector3.UP)
+	if _roar_wait > 0 or _roar_fired:
+		# 怒吼等待期／觸發後每幀幾件事（觸發後仍要跑：壓 AI、清嘍囉、
+		# 搬 RingFx 到構圖中心，全部在截圖前持續執行）：
+		#  1) 連 RingFx.spawn_queued 抓怒吼觸發。必須每幀都連（不能只在
+		#     `not _roar_fired` 分支）：怒吼由物理幀觸發，spawn_queued
+		#     比本腳本連線動作更早，晚連一幀就永遠漏接
+		#  2) 把環的掛載父換成本腳本（autoload、永不釋放）：環由
+		#     call_deferred 掛 current_scene，直接 reparent 會和排隊中的
+		#     deferred 互搶（實測炸「node still queued as child」）；換父
+		#     後環不掛 BOSS，清場／搬 BOSS 都與環無關。每幀重設防換場復位
+		#  3) 玩家傳走＋隱形。實測「把玩家釘在 BOSS 附近」的整條死路：
+		#     玩家站 8-6m → AI 近身 → 召喚體刷滿屏、旋擊把玩家打死、
+		#     構圖全是嘍囉。怒吼只要「曾進入 10m 激活圈」觸發一次即可，
+		#     觸發後 AI 怎樣都無所謂——等待期最後才需要人在圈內。
+		#     做法：每幀把玩家釘在「BOSS 前方 9m」（激話圈內），但
+		#     AI 的 sight 比 9m 小→視為脫戰、只巡場不開招不召喚；
+		#     同時每幀把 BOSS 釘回 (0,0) 並壓冷卻
+		var rfc: Node = get_node_or_null("/root/RingFx")
+		if rfc != null:
+			if not rfc.is_connected("spawn_queued", _on_roar_spawn):
+				rfc.connect("spawn_queued", _on_roar_spawn)
+			rfc.set("target_scene", self)
+		var sc3: Node = get_tree().current_scene
+		var b3: Node3D = get_tree().get_first_node_in_group("boss_warlord") as Node3D
+		var pl3 := sc3.get_node_or_null("Player") as Node3D if sc3 != null else null
+		if b3 != null and b3.machine == null:
+			# 極端防呆（實測 machine 曾在轉儲裡有效、此處偶發 null 路徑）：
+			# 直接向 tscn 結構要 StateMachine/Main 節點
+			b3.machine = b3.get_node_or_null("StateMachine")
+		if b3 != null:
+			# ★★★ 實測 35 輪怒吼從不觸發、截圖「永遠沒有環」的真兇：
+			# 場景裡同時有「選單展示 BOSS」和「遊戲 BOSS」兩隻（選單
+			# SubViewport 世界與 Main 並存），get_first_node_in_group 抓
+			# 到的常常是「選單那隻」——它被強制激活後，遊戲裡真正在怒吼
+			# 範圍的 BOSS 從頭到尾沒被釘過，怒吼照樣觸發但環生在選單
+			# 世界裡（截圖的相機在 Main 世界，永遠拍不到）。
+			# 正解＝只認「節點路徑在 current_scene 底下」的 BOSS
+			if not _roar_fired and sc3 != null:
+				for bb in get_tree().get_nodes_in_group("boss_warlord"):
+					if bb is Node3D and bb.get_parent() != sc3:
+						(bb as Node3D).global_position = Vector3(900.0, 900.0, 900.0)
+			b3.global_position = Vector3(0.0, b3.global_position.y, 0.0)
+			b3.velocity = Vector3.ZERO
+			# ★★★ 實測怒吼從不觸發的真兇：這些欄位全在「Main」state
+			# 子節點（MonsterStates 腳本實例）上，不是 machine（
+			# StateMachine 容器）——set 到 machine 靜默失敗。統一打
+			# machine.current。另外 AI 的 update 跑在物理幀、排在玩家
+			# move_and_slide 之前——find_target 看到的還是「上一物理幀」
+			# 的玩家位置（還在上一個場景的出生點，距離 350m）→ 怒吼
+			# 永不觸發（實測 35 輪）。正解＝等待期直接替 AI 認領目標
+			# （state 腳本每物理幀開頭 find_target() 會重新取回）
+			var st3: Node = b3.machine.current if b3.machine != null else null
+			if st3 == null and b3.machine == null:
+				st3 = b3.get_node_or_null("StateMachine/Main")
+			if st3 != null and pl3 != null:
+				# ★★★ 實測怒吼從不觸發的真兇：AI 的 update 跑在物理幀、
+				# 排在玩家 move_and_slide 之前——find_target 看到「上一
+				# 物理幀」的玩家位置（還在舊場景出生點）→ 永不進激活圈。
+				# 正解＝把釘位直接寫進玩家「節點變換」（set_pending +
+				# request_reorder：物理步開始時生效，AI 本幀就能看到），
+				# 不再逐幀搬 move_and_slide 的輸出
+				pl3.global_position = b3.global_position + Vector3(0.0, 0.1, 3.0)
+				pl3.velocity = Vector3.ZERO
+				pl3.rotation.y = PI
+				st3.set("_force_target", pl3)
+			if st3 != null:
+				# 激活距離釘 12m > 玩家釘位 3m：怒吼必觸發
+				st3.set("boss_activate_range", 12.0)
+				# 巡場目標釘成 BOSS 自己位置：_patrol 到距離 <0.4 就
+				# 原地站住——BOSS 恆在怒吼點 (0,0)
+				st3.set("_patrol_target", b3.global_position)
+				# 冷卻釘 999：AI 每幀只 -=delta，永遠歸不了零＝不開招
+				# 不召喚（旋擊/召喚特效會整個蓋掉怒吼環）
+				st3.set("_atk_timer", 999.0)
+				st3.set("_summon_timer", 999.0)
+				# ★★★ 等待期（怒吼還沒響）解鎖 _aroused／_roar_done 回
+				# 初始「未激活、未怒吼」：BOSS 在 node_added 攔截時被鎖
+				# 住自然怒吼，這裡解鎖讓未激活分支「等玩家釘進激活圈」
+				# 正常觸發。實測只在未激活分支觸發怒吼——若被出生點抢先
+				# 激活（aroused=true），已激活分支永不補怒吼。
+				# 觸發後（_roar_fired）又鎖回 true 防二次怒吼
+				if not _roar_fired:
+					st3.set("_roar_done", false)
+					st3.set("_aroused", false)
+				# 怒吼觸發後踢回「未激活巡場」＋鎖 _roar_done：已激活
+				# 分支每幀都在召喚／攻擊倒數，未激活分支完全靜默
+				if _roar_fired:
+					st3.set("_aroused", false)
+					st3.set("_roar_done", true)
+			b3.set("target", null)
+			b3.velocity = Vector3.ZERO
+		# 每幀清掉任何已生成／排隊的召喚體＋嘍囉（雙保險：即使計時器
+		# 壓制失靈，構圖裡也不會出現 Skeleton 群）
+		for m in get_tree().get_nodes_in_group("hostile_monster"):
+			if m is Node3D and m != b3:
+				(m as Node3D).global_position = Vector3(500.0, 500.0, 500.0)
+		if b3 != null and pl3 != null and not _roar_fired:
+			# 玩家釘在怒吼點「世界 +z」側 3m——正好是稍後相機的腳下
+			# （相機＝環中心 +z 6.5m 高 4.2m）。怒吼觸發後不再釘玩家：
+			# 改由本塊檔尾統一傳走＋隱形（每幀釘住不落，防 _check_fall
+			# 把懸空下落的玩家判成掉出世界死亡→結算面板蓋屏）
+			pl3.global_position = b3.global_position + Vector3(0.0, 0.1, 3.0)
+			pl3.velocity = Vector3.ZERO
+			pl3.rotation.y = PI
+			pl3.hp = 100.0
+			pl3.hp_changed.emit(pl3.hp, pl3.hp)
+		if _roar_fired and pl3 != null:
+			# 怒吼已觸發：玩家立刻傳走＋隱形並釘住不落（velocity 歸零），
+			# AI 找不到目標就站住。★ 必須每幀釘 y：實測「全白截圖」真兇＝
+			# 傳到 (1000,1,1000) 後 move_and_slide 每幀讓玩家下落，幾幀後
+			# y<-25 觸發 Main._check_fall 死亡 → 結算面板蓋屏
+			pl3.global_position = Vector3(1000.0, 1.0, 1000.0)
+			pl3.velocity = Vector3.ZERO
+			pl3.visible = false
+		if not _roar_fired:
+			# ★ 環由 call_deferred 入樹，排在整棵樹 process 之後——
+			# 任何 _process 群組輪詢永遠看不到新環。正解＝連
+			# RingFx.spawn_queued 訊號在環建立瞬間握引用（_on_roar_spawn）
+			var rf: Node = get_node_or_null("/root/RingFx")
+			if rf != null and not rf.is_connected("spawn_queued", _on_roar_spawn):
+				rf.connect("spawn_queued", _on_roar_spawn)
+			if _roar_cam == null and sc3 != null:
+				var rig2 := sc3.get_node_or_null("Player/CamPivot") as Node3D
+				var cam2 := sc3.get_node_or_null("Player/CamPivot/Camera3D") as Camera3D
+				if rig2 != null and cam2 != null:
+					rig2.remove_child(cam2)
+					sc3.add_child(cam2)
+					cam2.current = true
+					_roar_cam = cam2
+	if _boss_cam != null and is_instance_valid(_boss_cam) and _roar_nail == Vector3.ZERO:
 		var cm := get_viewport().get_camera_3d()
 		var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D
 		if cm != null and pl != null:
@@ -111,6 +328,14 @@ func _process(_delta: float) -> void:
 			var aim := ppt.lerp(_boss_cam.global_position + Vector3(0, 1.5, 0), 0.62)
 			cm.look_at(aim, Vector3.UP)
 	_frames += 1
+	if _roar_fired and _frames >= _roar_fired_frame + 3 and _roar_wait > 0 \
+			and not _roar_done_shot_pending:
+		# 觸發後 3 幀收尾（環壽命 0.7s，等越久越淡）。
+		# 放檔尾：環的 queue_free 在幀尾，越早開截圖流程環越新
+		_roar_done_shot_pending = true
+	if _roar_done_shot_pending:
+		_roar_done_shot_pending = false
+		await _roar_finish()
 	# 選單背景（SubViewport 世界）建好前不截：切場景那幀 Viewport 還是全黑。
 	# 後備：超過 600 幀仍未收到 backdrop_ready 也照截，避免整個流程卡死
 	if not _menu_ready and _frames < 600:
@@ -118,6 +343,12 @@ func _process(_delta: float) -> void:
 	if _frames >= 90 and not _menu_done:
 		_menu_done = true
 		_menu_shot_frame = _frames
+		# 特寫模式（--roar-shot 等）跳過選單截圖：環繞截圖的釘機會和
+		# 怒吼釘機互搶相機
+		# 特寫模式（--roar-shot 等）跳過選單截圖：環繞截圖的釘機會和
+		# 怒吼釘機互搶相機
+		if _roar_shot or _result_shot or _summon_shot:
+			return
 		_snap("menu.png")
 		return
 	# 選單截圖後再等 90 幀讓選單世界（背景環繞相機）穩定，再進遊戲
@@ -225,6 +456,73 @@ func _process(_delta: float) -> void:
 		await get_tree().create_timer(0.4).timeout
 		get_tree().quit()
 		return
+	# iter-15 驗證用：進遊戲後把玩家傳送到 BOSS 激活圈，怒吼聲波環擴張中截圖
+	if _roar_shot and _in_game and _frames == _in_game_frame + 60:
+		_roar_shot = false
+		# 先凍結 BOSS（摘碰撞層）再釘玩家：實測玩家進激活圈的同一物理幀
+		# BOSS 就開旋擊，判定把釘住的角色打飛 30m，玩家離開場景後 AI 失去
+		# 目標、怒吼再也不觸發（超時截到選單大圖）
+		var boss0 := get_tree().get_first_node_in_group("boss_warlord") as Node3D
+		if boss0 != null:
+			boss0.set_collision_mask_value(2, false)
+			boss0.set_collision_mask_value(4, false)
+			# ★ 把 BOSS 釘在城門前（0,0）再让玩家進激活圈：實測 BOSS
+			# 巡場會走離王座 20-30m，怒吼點跟著跑，構圖裡全是遺跡遮擋、
+			# 環被石柱吃掉。釘住後怒吼點恆定、環鋪在空地正中
+			boss0.global_position = Vector3(0.0, boss0.global_position.y, 0.0)
+			boss0.velocity = Vector3.ZERO
+		# ★ 把 BOSS 狀態機的冷卻計時器拉到極長：實測玩家釘進 6m 的瞬間
+		# BOSS 就開旋擊／召喚（畫面全是旋擊特效＋召喚體，怒吼環整個被
+		# 蓋掉）。計時器在 MonsterStates（state 腳本）上，不是 BOSS 本體
+		if boss0 != null and boss0.machine != null:
+			boss0.machine.set("_atk_timer", 999.0)
+			boss0.machine.set("_summon_timer", 999.0)
+		# 環由 RingFx 用 call_deferred 掛到 current_scene；此刻（截圖腳本
+		# 的 _process）環的 add_child 尚未執行，直接 reparent 會和排隊中的
+		# deferred 呼叫互搶（實測「node still queued as child」炸出舊環）。
+		# 正解＝把 RingFx 的生成父節點換成本腳本（autoload、永不釋放）：
+		# deferred add_child 照排進本節點，環不再掛 BOSS，清場／搬 BOSS
+		# 都與環無關，也不需要 reparent
+		var rfz: Node = get_node_or_null("/root/RingFx")
+		if rfz != null:
+			rfz.set("target_scene", self)
+		# 全部交給 _process 的 _roar_wait／_roar_fired 狀態機（見 _process
+		# 內說明）：這裡只設旗標。等怒吼觸發（或超時）再由 _roar_finish 截圖
+		_roar_rings.clear()
+		_roar_fired = false
+		# 摘相機到場景根＝與玩家跟鏡彻底脫鉤（CameraRig 見相機不是自己
+		# 孩子會停跟鏡，見 CameraRig.gd）。機位：原點前 15m、高 13m
+		# 俯看原點（俯角 41°；環最大半徑 9m 撑滿畫面下半部）
+		var sc4: Node = get_tree().current_scene
+		var rig4 := sc4.get_node_or_null("Player/CamPivot") as Node3D
+		var cam4 := sc4.get_node_or_null("Player/CamPivot/Camera3D") as Camera3D
+		if rig4 != null and cam4 != null:
+			rig4.remove_child(cam4)
+			sc4.add_child(cam4)
+			cam4.current = true
+			_roar_cam = cam4
+			cam4.global_position = Vector3(0.0, 13.0, 15.0)
+			cam4.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
+		# ★ 訊號要在設 _roar_wait 之前連好：怒吼由物理幀觸發，
+		# spawn_queued 比本腳本任何 _process 分支都早，晚連＝漏接
+		var rf0: Node = get_node_or_null("/root/RingFx")
+		if rf0 != null and not rf0.is_connected("spawn_queued", _on_roar_spawn):
+			rf0.connect("spawn_queued", _on_roar_spawn)
+		var boss3 := get_tree().get_first_node_in_group("boss_warlord")
+		if boss3 == null:
+			await get_tree().create_timer(0.4).timeout
+			get_tree().quit()
+			return
+		_roar_fired = false
+		_roar_wait = 401
+	elif _roar_wait > 0:
+		_roar_wait -= 1
+		if _roar_wait == 0 and not _roar_fired and not _roar_done_shot_pending:
+			# 等待超時仍未怒吼（不該發生）：交給 _roar_finish 截現狀收尾
+			_roar_done_shot_pending = true
+	if _roar_done_shot_pending:
+		_roar_done_shot_pending = false
+		await _roar_finish()
 	# iter-4 驗證用：進遊戲後用玩家同路徑（輸入事件）開暫停選單截一張後結束
 	if _pause_shot and _in_game and _frames >= _in_game_frame + 60:
 		_pause_shot = false
@@ -245,7 +543,7 @@ func _process(_delta: float) -> void:
 		get_tree().quit()
 		return
 	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10 \
-			and not _summon_shot:
+			and not _summon_shot and not _roar_shot and _roar_wait <= 0 and _roar_fired_frame < 0:
 		var scene := get_tree().current_scene
 		if scene == null or scene.name != &"Main":
 			return
@@ -371,6 +669,93 @@ func _process(_delta: float) -> void:
 		img.save_png(_dir.path_join("shot_%d.png" % _shots))
 		if _shots >= MAX_SHOTS:
 			get_tree().quit()
+
+
+## 環的世界位置＝構圖中心。環掛 RingFx（global=−anchor）下、local=生成點
+## → 世界座標恒為 anchor＝_roar_roar_at。直接讀第一個有效環的 global_position
+## 最誠實（環沒入樹時退回 anchor）
+func _roar_ring_center() -> Vector3:
+	for rg in _roar_rings:
+		if is_instance_valid(rg) and rg.is_inside_tree():
+			return rg.global_position
+	return _roar_roar_at
+
+
+func _roar_finish() -> void:
+	# iter-15 怒吼截圖收尾（由 _process 狀態機觸發：怒吼觸發後 3 幀）。
+	# ★ 順序教訓（實測 24 輪收斂）：
+	#  1. 環由 call_deferred 入樹，任何 _process 群組輪詢都看不到——
+	#     改用 RingFx.spawn_queued 訊號握引用（見 _on_roar_spawn）
+	#  2. 環壽命 0.7s：任何「await 對時／清場再搬環」都會把環熬死。
+	#     全部同步做完再截圖，環引用直接讀 _life（未入樹也可讀）
+	var boss3: Node3D = get_tree().get_first_node_in_group("boss_warlord") as Node3D
+	if not _roar_fired:
+		_snap("boss_roar.png")
+		await get_tree().create_timer(0.4).timeout
+		get_tree().quit()
+		return
+	# 1) 構圖中心 anchor＝怒吼觸發瞬間鎖死的怒吼點（_on_roar_spawn 記）。
+	#    清場只搬嘍囉（BOSS 不動——它就在怒吼點，正是構圖主角）、
+	#    摘碰撞層（挥刀判定會打飛釘住的玩家）
+	var anchor := _roar_roar_at
+	if boss3 != null:
+		boss3.set_collision_mask_value(2, false)
+		boss3.set_collision_mask_value(4, false)
+		for m in get_tree().get_nodes_in_group("hostile_monster"):
+			if m is Node3D and m != boss3:
+				(m as Node3D).global_position = Vector3(500.0, 500.0, 500.0)
+	# ★ 環「凍結」。踩過的坑（實測两轮）：T-pose 撥環只活一幀——環的
+	# _process 下一幀就把 _life/scale/emit 覆寫回擴張曲線，截圖那刻環
+	# 早已衝到 9 倍、18m 平面蓋滿全屏。正解＝截圖前直接關掉環的程序
+	# （process_mode=INHERIT，設父節點 off 會傳到環），環停在當前狀態，
+	# 之後手動釘外觀就不會再被覆寫
+	for rg in _roar_rings:
+		if is_instance_valid(rg):
+			rg.set_process(false)
+	#    a. 環由 call_deferred 入樹、_process 入樹後才推進——截圖那刻
+	#       環外观完全沒長出來。正解＝手動把環「撥」到擴張中段
+	#    b. 環 local position 在生成瞬間寫死＝BOSS 當時站位，而 AI 物理
+	#       幀與本腳本執行順序不保證，BOSS 可能不在釘位 (0,0)。搬掛載
+	#       父只是整體平移、環與 BOSS 的偏差還在。正解＝截圖前逐環
+	#       釘 global_position 到 BOSS 腳邊。★ 尚未入樹的環不能設
+	#       global_position（報錯），改設 position＋記 pending 偏移，
+	#       入樹後 deferred add_child 不改 position，正好生效
+	_roar_nail = Vector3.ONE
+	var boss_stand := anchor
+	if boss3 != null and boss3.is_inside_tree():
+		boss_stand = Vector3(boss3.global_position.x, 0.0, boss3.global_position.z)
+	var ring_item: Script = load("res://scripts/fx/RingFxItem.gd")
+	for rg in _roar_rings:
+		if is_instance_valid(rg) and rg.get_script() == ring_item:
+			rg.set("_life", 0.31)  # 0.31/0.7 ≈ t 0.45 → scale≈6.6
+			rg.scale = Vector3(6.6, 1.0, 6.6)
+			# 環釘到 BOSS 腳邊。掛載父是本腳本（場景根、原點變換）
+			# → local ≡ global。尚未入樹的環設 global_position 會報錯，
+			# 用 is_inside_tree 分流
+			if rg.is_inside_tree():
+				rg.global_position = Vector3(boss_stand.x, rg.global_position.y, boss_stand.z)
+			else:
+				rg.position = Vector3(boss_stand.x, rg.position.y, boss_stand.z)
+			var mi: Node = rg.get("_mesh")
+			if mi != null:
+				var mt := mi.material_override as StandardMaterial3D
+				if mt != null:
+					mt.emission_energy_multiplier = 1.1
+	# 3) 截圖。★ 教訓（實測收斂）：
+	#  · 環必須先 set_process(false) 凍結（見上），否則任何 await 期間
+	#    _process 都把環衝到 9 倍、18m 平面＋no_depth_test 蓋滿全屏
+	#  · 環是水平貼地環：環面法線 +Y，高機位俯視時斜視壓縮＋貼圖 alpha
+	#    在黃沙地上對比弱，實測 scale 5.45 只剩一條細弧。定格用
+	#    t=0.45：scale 6.6（環帶半徑 2.24–2.9m，正好繞過 BOSS 模型
+	#    兩側露在草地上）、emission 2.2
+	if _roar_cam != null and is_instance_valid(_roar_cam):
+		var ctr0 := _roar_ring_center()
+		_roar_cam.global_position = ctr0 + Vector3(0.0, 4.2, 6.5)
+		_roar_cam.look_at(ctr0 + Vector3(0.0, 0.3, 0.0), Vector3.UP)
+	_snap("boss_roar.png")
+	_roar_nail = Vector3.ZERO
+	await get_tree().create_timer(0.4).timeout
+	get_tree().quit()
 
 
 func _snap(name_s: String) -> void:

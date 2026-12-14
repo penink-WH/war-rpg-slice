@@ -23,6 +23,7 @@
 |---|---|---|---|
 | assets/textures/fx/summon_rune.png | 本專案以 Python（PIL）繪製（無外部樣本） | CC0（本專案原創） | BOSS 召喚落地特效：紫色魔法陣貼花 |
 | assets/textures/fx/dust_smoke.png | 本專案以 Python（PIL）繪製（無外部樣本） | CC0（本專案原創） | 召喚塵爆粒子煙團貼圖 |
+| assets/textures/fx/roar_ring.png | 本專案以 Python（PIL）繪製（無外部樣本，tools/gen_roar_ring.py） | CC0（本專案原創） | BOSS 怒吼聲波環貼圖（自發光圓環） |
 
 ## 音效／音樂（本專案原創，程序化合成）
 

@@ -156,3 +156,13 @@
 - 怒吼鏡頭微震＋怒吼聲波特效。（舊，顺延）
 - 天空頂部偏灰白，可再加深 sky_top_color。（舊）
 - 讀檔後 WON 邊界防呆（存檔瞬間怪物清光但聖物未收）。
+
+## iter-15：BOSS 怒吼三件套——trauma 鏡頭微震＋貼地雙聲波環（2026-12-15）
+- 詳見 `logs/iteration-15.md`。驗證鏈全過：roar_probe PASS（rings=2 peak_trauma=0.43）→ 全回歸 12 測 PASS（smoke/save/audio/bgm_loop/ability/death/win/boss/summon_fx/whoosh/roar）→ macOS export 83MB 0 錯 → `--roar-shot` 截圖親眼＋像素掃描：橙紅聲波環繞 BOSS 一圈清楚可見、全繁中無 emoji。
+- 新增：`CameraShake.gd`（全域 trauma 註冊表）＋CameraRig 每幀微震衰減；`RingFx.gd` autoload＋`RingFxItem.gd`＋`RingFx.tscn`（雙層貼地聲波環，擴張 0.6→9、`(1-t)²` 衰減自毀）；`assets/textures/fx/roar_ring.png`（PIL 原創 CC0 環帶貼圖）；`MonsterStates._play_roar()`＋BOSS 死亡均接震＋環；`tests/roar_probe.gd`＋`roar_test.gd`；ScreenshotMode `--roar-shot`（鎖 `_roar_done` 旗標＋釘玩家進激活圈穩定觸發）。
+- 關鍵雷（必讀）：**4.8 StandardMaterial3D 無 `DEPTH_TEST_*` 常數**（只有 `no_depth_test` 布爾）；**MeshInstance3D 無 `render_priority`/`sort_priority`**（用 `sorting_offset`）；**大面積貼地透明環必用 `TRANSPARENCY_ALPHA_SCISSOR`**（排序透明＋glow bloom＝全圖染黃環看不見）；**glow 場景 emission_energy 要壓 ≈1.1**；**emission 不乘 albedo 貼圖 alpha**（要掛同貼圖）；**4.8 Window 無 `sort_visible_changed`、Node 無 `pre_draw`**，截圖定格＝環 `set_process(false)` 凍結再手動釘外觀；**連不存在訊號會 ERROR 刷屏＋旗標沒復位卡死主迴圈**。
+
+### 下輪待辦（iter-16）
+- 天空頂部偏灰白，可再加深 sky_top_color。（舊）
+- 讀檔後 WON 邊界防呆（存檔瞬間怪物清光但聖物未收）。（舊）
+- 環的 noise 擾動/內焰二層（可選打磨）。

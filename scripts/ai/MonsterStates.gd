@@ -30,6 +30,17 @@ const _SUMMON_FALLBACK := 3.0
 const SUMMON_BURST_FX := "res://scenes/fx/SummonBurst.tscn"
 const SUMMON_SPAWN_ANIM: StringName = &"Spawn_Ground_Skeletons"
 
+
+## BOSS 怒吼三件套：音效＋雙層聲波環（錯開高度更像衝擊波）＋鏡頭微震。
+## RingFx 是 autoload；CameraShake 走註冊表，無相機時靜默略過（headless 測）。
+func _play_roar(m: MonsterAI) -> void:
+	Sfx.play_at(&"boss_roar", m.global_position, -2.0)
+	var ring := get_node_or_null("/root/RingFx")
+	if ring != null:
+		ring.call("spawn_roar_ring", m.global_position, 0.0)
+		ring.call("spawn_roar_ring", m.global_position, 0.35)
+	CameraShake.add_shake(0.45, 0.5)
+
 var _home := Vector3.ZERO
 var _patrol_target := Vector3.ZERO
 var _wait := 0.0
@@ -39,6 +50,10 @@ var _summon_timer := 0.0
 var _swing_active := false
 ## BOSS：是否已被玩家觸發激活（怒吼＋開戰）；激活前只巡場不追擊
 var _aroused := false
+## 截圖驗收專用（ScreenshotMode 設）：非空時未激活分支直接認領此目標，
+## 繞開「物理幀順序讓 find_target 看到玩家舊位置」的時序問題。
+## 預設 null＝正常遊戲路徑完全不受影響
+var _force_target: Node3D = null
 ## BOSS：召喚動畫播放中（站定，播完由 on_anim_finished 或兜底解鎖）
 var _summon_active := false
 ## BOSS：召喚體待動畫播完再落地（避免施法中途怪物先站出來）
@@ -81,12 +96,19 @@ func update(delta: float) -> void:
 		if not _aroused:
 			# 未激活：玩家進入 boss_activate_range 才怒吼開戰。
 			# 用大於一般 sight_range 的專屬距離，AI 才不會提前脫位追擊。
+			# 截圖驗收專用旁路（ScreenshotMode）：AI 的 update 跑在物理
+			# 幀、排在玩家 move_and_slide 之前，find_target 看到的是玩家
+			# 「上一物理幀」位置（場景切換瞬間還在舊場景出生點，距離
+			# 數百米）——怒吼永不觸發。設了 _force_target 就直接認領。
+			# 正常遊戲不設此欄位，行為不變
+			if _force_target != null and is_instance_valid(_force_target):
+				target = _force_target
 			if target != null \
 					and m.global_position.distance_to(target.global_position) <= boss_activate_range:
 				_aroused = true
 				if not _roar_done:
 					_roar_done = true
-					Sfx.play_at(&"boss_roar", m.global_position, -2.0)
+					_play_roar(m)
 			else:
 				m.target = null
 				_patrol(m, delta)

@@ -15,6 +15,7 @@ config/icon="res://icon.svg"
 
 GameManager="*res://scripts/core/GameManager.gd"
 ScreenshotMode="*res://scripts/core/ScreenshotMode.gd"
+RingFx="*res://scenes/fx/RingFx.tscn"
 
 [display]
 
