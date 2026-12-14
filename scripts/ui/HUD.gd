@@ -10,6 +10,7 @@ extends Control
 @onready var result_panel: Panel = %ResultPanel
 @onready var result_label: Label = %ResultLabel
 @onready var new_record_label: Label = %NewRecordLabel
+@onready var countdown_label: Label = %CountdownLabel
 @onready var boss_box: Control = %BossBox
 @onready var boss_bar: ProgressBar = %BossBar
 
@@ -72,6 +73,10 @@ func _process(_delta: float) -> void:
 		fire_cd.text = _cd_text(_player, &"fireball", "E 火球")
 		dodge_cd.text = _cd_text(_player, &"dodge", "空白鍵 閃避")
 	_update_boss_bar()
+	# 結算倒數提示（GameManager 結算倒數的視覺鏡像，換場以 GameManager 訊號為準）
+	if _menu_countdown >= 0.0 and result_panel.visible:
+		_menu_countdown -= _delta
+		countdown_label.text = "%d 秒後返回主選單" % int(ceilf(maxf(0.0, _menu_countdown)))
 
 
 ## 屏幕頂部 BOSS 血條：場上有亡靈將領才顯示，每幀跟血（低量轉暗紅）。
@@ -148,6 +153,18 @@ func _show_result(won: bool) -> void:
 			new_record_label.text = "新紀錄：用 %d 次擊殺完成！" % kills
 		else:
 			new_record_label.text = "本次擊殺 %d（紀錄 %d）" % [kills, best]
+	_show_countdown()
+
+
+## 結算倒數提示＋自動回選單：勝（game_won）敗（game_lost）都由 GameManager
+## 設 DEFEAT_MENU_DELAY 倒數（_process ALWAYS 活著跑完結算暫停）。
+## 用幀累加而不是 delta：Engine.time_scale／暫停都不影響計數節奏。
+var _menu_countdown := -1.0
+
+
+func _show_countdown() -> void:
+	_menu_countdown = Constants.DEFEAT_MENU_DELAY
+	countdown_label.text = ""
 
 
 func _on_retry() -> void:

@@ -19,6 +19,7 @@ var _pause_shot := false
 var _keep_monsters := false
 var _boss_framing := false
 var _summon_shot := false
+var _result_shot := false
 var _summon_landed := false
 var _summon_wait := 0
 var _boss_cam: Node3D = null
@@ -44,6 +45,9 @@ func _enter_tree() -> void:
 			# iter-11 驗收用：觸發 BOSS 召喚，在召喚體落地＋塵爆貼花瞬間截圖
 			_keep_monsters = true
 			_summon_shot = true
+		elif args[i] == "--result-shot":
+			# iter-14 驗收用：強制觸發戰敗結算，截結算面板＋倒數提示
+			_result_shot = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -205,6 +209,22 @@ func _process(_delta: float) -> void:
 				await get_tree().create_timer(0.4).timeout
 				get_tree().quit()
 				return
+	# iter-14 驗證用：進遊戲後強制一擊致死，截結算面板（「你死了」＋倒數提示）
+	if _result_shot and _in_game and _frames == _in_game_frame + 60:
+		_result_shot = false
+		var sc2 := get_tree().current_scene
+		var pl2 := sc2.get_node_or_null("Player") if sc2 != null else null
+		if pl2 == null:
+			await get_tree().create_timer(0.4).timeout
+			get_tree().quit()
+			return
+		pl2.take_damage(9999.0, null)
+		# 結算面板同幀出現；等 2 秒讓倒數提示顯示實際秒數
+		await get_tree().create_timer(2.0).timeout
+		_snap("result_defeat.png")
+		await get_tree().create_timer(0.4).timeout
+		get_tree().quit()
+		return
 	# iter-4 驗證用：進遊戲後用玩家同路徑（輸入事件）開暫停選單截一張後結束
 	if _pause_shot and _in_game and _frames >= _in_game_frame + 60:
 		_pause_shot = false
@@ -224,7 +244,8 @@ func _process(_delta: float) -> void:
 		await get_tree().create_timer(0.4).timeout
 		get_tree().quit()
 		return
-	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10 			and not _summon_shot:
+	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10 \
+			and not _summon_shot:
 		var scene := get_tree().current_scene
 		if scene == null or scene.name != &"Main":
 			return

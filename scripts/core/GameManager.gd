@@ -82,8 +82,8 @@ func _check_victory() -> void:
 		return
 	var relics_left := get_tree().get_nodes_in_group("relic").size()
 	if monsters_alive <= 0 and monsters_total > 0 and relics_left <= 0:
-		state = AppState.WON
-		game_won.emit()
+		# 經 GameManager 統一入口：設結算倒數後才發 game_won
+		on_player_won()
 
 
 func on_player_died() -> void:
@@ -94,13 +94,23 @@ func on_player_died() -> void:
 		game_lost.emit()
 
 
-## 戰敗倒數回主選單（掛 autoload 的 _process：process_mode=ALWAYS，
+## 勝利也走同款倒數：結算不用滑鼠也能自動回主選單（勝敗對稱）。
+## 訊號沿用 defeat_timeout（語意＝「結算倒數結束回選單」），
+## HUD._on_defeat_timeout 統一處理換場。
+func on_player_won() -> void:
+	if state == AppState.PLAYING:
+		state = AppState.WON
+		_defeat_timer = Constants.DEFEAT_MENU_DELAY
+		game_won.emit()
+
+
+## 結算倒數回主選單（掛 autoload 的 _process：process_mode=ALWAYS，
 ## 結算暫停場景樹時倒數照走；計時器綁場景節點會在換場時靜默消失）
 func _process(delta: float) -> void:
 	# 結算/換場（_on_retry / _on_menu / _on_defeat_timeout）第一步都把 state
-	# 切離 LOST，這裡同步取消待觸發的倒數——否則 4 秒計時器會在玩家已經
+	# 切離結算態，這裡同步取消待觸發的倒數——否則 4 秒計時器會在玩家已經
 	# 「重新開始」或「回到選單」後再發作，把新戰役踢回主選單
-	if state != AppState.LOST:
+	if state != AppState.LOST and state != AppState.WON:
 		_defeat_timer = 0.0
 		return
 	if _defeat_timer < 0.0:

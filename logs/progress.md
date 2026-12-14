@@ -146,3 +146,13 @@
 - 結算面板加 4 秒倒數視覺提示。
 - 怒吼鏡頭微震＋怒吼聲波特效。（舊，iter-11 待辦顺延）
 - 天空頂部偏灰白，可再加深 sky_top_color。（舊）
+
+## iter-14：勝利路徑驗證（win_test）＋結算對稱化＋倒數提示（2026-12-15）
+- 詳見 `logs/iteration-14.md`。驗證鏈全過：import 0 錯 → death/win probe 真跑 PASS → 八測回歸全 PASS（共十測綠）→ macOS export 83MB（0 error）→ `--result-shot` 截圖視覺模型逐字確認：紅色「你死了」、灰色「2秒後返回主選單」倒數提示實際渲染、全繁中無 emoji。
+- 新增：`GameManager.on_player_won()` 統一勝利入口（`_check_victory` 改經它），勝敗結算都設 4 秒倒數自動回主選單（`_process` 閘門放寬 LOST∪WON，手動按鈕/R 重開自動取消）；HUD ResultPanel 加 `CountdownLabel` 倒數提示（視覺鏡像，換場仍以 GameManager 訊號為準）；`tests/win_probe.gd`＋`win_test.gd`（清場→WON→不暫停→「勝利」面板→倒數提示→R 重開重建玩家）；ScreenshotMode `--result-shot`。
+- 關鍵雷（必讀）：**同檔兩個 `_process` 是 parse error**，HUD 週期逻辑要併進既有函式；測試相位機時序要避開新增的 WON 4 秒倒數（realtime 2.5 秒內完成檢查）。
+
+### 下輪待辦（iter-15）
+- 怒吼鏡頭微震＋怒吼聲波特效。（舊，顺延）
+- 天空頂部偏灰白，可再加深 sky_top_color。（舊）
+- 讀檔後 WON 邊界防呆（存檔瞬間怪物清光但聖物未收）。
