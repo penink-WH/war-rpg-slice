@@ -104,8 +104,14 @@
 - 關鍵雷（必讀）：**CharacterBody3D 沒有 freeze**（RigidBody 專屬），停怪=collision_layer 0＋每幀歸零 velocity；**`_ready` 時 anim_override 仍空**，boss 群組要靠場景 export is_boss 不能靠 anim_override；HUD（非 Node3D）要 `get_tree().get_nodes_in_group()`；macOS 匯出 pck 名是「<專案名>.pck」非 data.pck；`--script` 模式新代碼一律 duck-typing（`as MonsterAI` 失效）。
 
 ### 下輪待辦
-- BOSS 戰前巡場＋玩家靠近才激活怒吼；召喚時播 Spawn_Ground_Skeletons 動畫。
-- 屏幕頂部 BOSS 血條。
+- ~~BOSS 戰前巡場＋玩家靠近才激活怒吼；召喚時播 Spawn_Ground_Skeletons 動畫。~~ → iter-10／11 已完成
+- ~~屏幕頂部 BOSS 血條。~~ → iter-10 已完成
+- 天空頂部偏灰白，可再加深 sky_top_color。（舊）
+
+### 下輪待辦（iter-12）
+- 怒吼鏡頭微震＋怒吼聲波特效。
+- 玩家死亡路徑的 BOSS 行為檢查。
+- sword_whoosh / spell_whoosh 接入播放（Sfx 註冊＋揮空觸發）＋補 .import。
 - 天空頂部偏灰白，可再加深 sky_top_color。（舊）
 
 ## iter-10：BOSS 觸發式戰鬥＋屏幕頂部血條（2026-12-15）
@@ -113,3 +119,8 @@
 - 新增：未激活 BOSS 小半徑靜默巡場，玩家進入 10m 怒吼開戰（boss_roar）；脱戰（離開视野 5 秒回防重新靜默）；召喚改 `_begin_summon`（Spellcast_Summon 動畫）→ 0.8s 後 `_release_summons` 落地；HUD 頂部 BOSS 血條（<30% 預製 StyleBoxFlat 轉暗紅）。BoneWarlord.tscn：sight_range 8、boss_patrol_radius 2、boss_activate_range 10。
 - 修復：Sfx `AudioStreamPlayer3D` 未進樹設 global_position 每幀噴 `!is_inside_tree()`——先 add_child 再設位置。
 - 關鍵雷（必讀）：**CameraRig._physics_process 每幀覆蓋相機**，截圖模式一次性 look_at 無效，必須在 _process 每幀釘位＋關 CameraRig 程序；**截圖俯角窗口極窄**（瞄太低懸空灰幕、瞄太高地平線出畫），側偏偏移軸＝連線×UP（拿反變拉距離）；**凍結記出生點要在場景搬移之前**；骨架 rotation.y=0 面向 -Z（實測）；`play_state_named` 會覆寫 Attack 槽，呼叫後要立即還原。
+
+## iter-11：BOSS 召喚落地特效＋破土出場動畫（2026-12-15）
+- 詳見 `logs/iteration-11.md`。驗證鏈全過：真跑 0 錯 → import 0 錯 → smoke PASS（611/89/7/3）→ save/ability/audio/bgm_loop/boss/**summon_fx（新，bursts=2）** 六測 PASS → macOS export 82MB（解包確認 pck 內含 summon_rune＋SummonBurst＋dust_smoke＋whoosh 音效）→ `--summon-shot` 截圖親眼看圖：紫色法陣貼花＋塵爆＋破土姿態進鏡、menu 全繁中。
+- 新增：`scenes/fx/SummonBurst.tscn`（魔法陣貼花＋塵爆粒子＋OneShotFx 雙保險清理）、`assets/textures/fx/{summon_rune,dust_smoke}.png`（PIL 自製 CC0，CREDITS 已登記）、`_tick_spawn_anims` 破土動畫（Spawn_Ground_Skeletons 播完交回狀態機）、ScreenshotMode `--summon-shot`、`tools/gen_sfx.py` whoosh 產生器（sword_whoosh/spell_whoosh 已產檔**未接入播放**）。
+- 關鍵雷（必讀）：**tscn 內 Transform3D 180° 讓 quad 貼花消失**（orientation=1 後 transform 留 identity）；**貼花要 `render_priority=10`** 才不被地面遮蓋；**特效下沉 0.35m 會埋進地面**（0.12m 附近）；**`_begin_summon` 有存活上限 cap**（小怪 ≥ cap 直接不召喚，queue_free 計入存活到幀末 → 同幀 `_release_summons` 強制過關）；**截圖模式 queue_free 樹崩同幀物理同步 → 改 visible=false**；**凍結 home 要在搬位置前記**；**`_process` 幀計數與遊戲時鐘不同步 → 截圖時機靠輪詢 `_summon_pending` 清空，不要定點幀數推算**；**`_snap()` 要 await physics_frame＋process_frame 兩次**才拍到當幀。

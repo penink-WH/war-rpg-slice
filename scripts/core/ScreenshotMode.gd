@@ -18,6 +18,9 @@ var _settings_shot := false
 var _pause_shot := false
 var _keep_monsters := false
 var _boss_framing := false
+var _summon_shot := false
+var _summon_landed := false
+var _summon_wait := 0
 var _boss_cam: Node3D = null
 var _frozen: Array = []
 var _frozen_home := {}
@@ -37,6 +40,10 @@ func _enter_tree() -> void:
 			# BOSS 驗收用：保留怪物、把玩家傳送到 BOSS 前方構圖（避免追擊怪貼臉）
 			_keep_monsters = true
 			_boss_framing = true
+		elif args[i] == "--summon-shot":
+			# iter-11 驗收用：觸發 BOSS 召喚，在召喚體落地＋塵爆貼花瞬間截圖
+			_keep_monsters = true
+			_summon_shot = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -130,6 +137,74 @@ func _process(_delta: float) -> void:
 				return
 		get_tree().change_scene_to_file("res://scenes/main/Main.tscn")
 		return
+	# iter-11 驗收：進遊戲後把 BOSS 傳到場心、玩家拉到旁邊，強制觸發召喚，
+	# 等落地（_begin_summon 排程 0.8s）後的第一時間截一張塵爆貼花。
+	if _summon_shot and _in_game and _frames == _in_game_frame + 60:
+		var sc := get_tree().current_scene
+		var bs := get_tree().get_first_node_in_group("boss_warlord") as Node3D
+		var st: Node = bs.get_node_or_null("StateMachine/Main") if bs != null else null
+		var pl := sc.get_node_or_null("Player") as Node3D
+		if bs == null or st == null or pl == null:
+			_summon_shot = false
+			return
+		# 先把既有小怪清出場景：_begin_summon 只在存活數 < cap 時才召喚，
+		# 場上 9 隻 > cap → 直接 return（iter-11 實測召喚根本不觸發）。
+		# 注意 queue_free 的節點 get_children() 仍算存活到幀末 →
+		# 必須立刻 _release_summons 強制過關，不能等下一幀
+		for m in get_tree().get_nodes_in_group("hostile_monster"):
+			if m is Node3D and m != bs:
+				(m as Node).queue_free()
+		# 遮擋物先處理：散景樹在 Props、環場遺跡樹在 World 直下（_build_outer_ruins
+		# 掛的是 ruins 樹 glb，實測截圖被小白樹擋住→只清 Props 不夠）。
+		# queue_free 會被同幀物理同步碰到，用 visible=false 安全
+		var wn := sc.get_node_or_null("World")
+		if wn != null:
+			for p in wn.get_children():
+				if p is Node3D and String(p.name).to_lower().begins_with("tree"):
+					p.visible = false
+			var pn := wn.get_node_or_null("Props")
+			if pn != null:
+				for p in pn.get_children():
+					if p is Node3D and String(p.name).to_lower().begins_with("tree"):
+						p.visible = false
+		# BOSS 搬到場心空旷處、面向 -Z
+		var to_center := -bs.global_position
+		to_center.y = 0.0
+		bs.global_position += to_center.normalized() * minf(10.0, to_center.length())
+		bs.rotation.y = 0.0
+		# 凍結 BOSS（AI 每幀覆寫 position/velocity，不凍結召喚體會被拽走）；
+		# home 在搬完位置後才記（先記後搬→釘回舊點，iter-11 踩過）
+		var bsm := bs as MonsterAI
+		if bsm != null:
+			bsm.collision_layer = 0
+			if not _frozen.has(bsm):
+				_frozen_home[bsm] = bs.global_position
+				_frozen.append(bsm)
+		pl.global_position = bs.global_position + Vector3(0, 0.1, 3.2)
+		pl.rotation.y = 0.0
+		_shots = 0
+		st.summon_scene = load("res://scenes/characters/monsters/SkeletonWarrior.tscn")
+		st._begin_summon(bs)
+		# 釘相機：BOSS 側後方俯看召喚圈（沿用 boss 構圖的釘機機制）
+		_boss_cam = bs
+		return
+	if _summon_shot and _in_game and _frames > _in_game_frame + 62:
+		# 落地偵測：_process 與 _physics_process 的 delta 與真實幀數不同步
+		# （實測 due 0.8 減到落地只走 0.3s ≈ 18 幀），定點截圖必然踩空——
+		# 改輪詢 pending 清空的那一幀，延後 14 幀（塵爆展開、破土動畫開演）
+		var bs2 := get_tree().get_first_node_in_group("boss_warlord") as Node3D
+		if bs2 != null:
+			var st2: Node = bs2.get_node_or_null("StateMachine/Main")
+			if st2 != null and st2._summon_pending.is_empty():
+				_summon_landed = true
+		if _summon_landed:
+			_summon_wait += 1
+			if _summon_wait >= 14:
+				_summon_shot = false
+				_snap("summon_burst.png")
+				await get_tree().create_timer(0.4).timeout
+				get_tree().quit()
+				return
 	# iter-4 驗證用：進遊戲後用玩家同路徑（輸入事件）開暫停選單截一張後結束
 	if _pause_shot and _in_game and _frames >= _in_game_frame + 60:
 		_pause_shot = false
@@ -149,7 +224,7 @@ func _process(_delta: float) -> void:
 		await get_tree().create_timer(0.4).timeout
 		get_tree().quit()
 		return
-	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10:
+	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10 			and not _summon_shot:
 		var scene := get_tree().current_scene
 		if scene == null or scene.name != &"Main":
 			return
@@ -177,6 +252,18 @@ func _process(_delta: float) -> void:
 								mm.collision_layer = 0
 								_frozen_home[mm] = (m as Node3D).global_position
 								_frozen.append(mm)
+					# ★ 凍結記完出生點才搬離 BOSS（iter-11：截圖清場前把小怪
+					# 先搬走，下一張校準把「新位置」寫進 _frozen_home，越拉越歪，
+					# shot 裡怪物群懸在BOSS身邊貼臉）
+					for e in _frozen:
+						var mp := e as Node3D
+						if mp != null and is_instance_valid(mp):
+							var v := mp.global_position - bs.global_position
+							v.y = 0.0
+							if v.length() < 7.0:
+								var far := v.normalized() if v.length_squared() > 1e-6 \
+									else Vector3(0, 0, -1)
+								mp.global_position = mp.global_position + far * 12.0
 					# 搬進場心：BOSS 原點在 arena 北側，只往南搬會貼著牆、
 					# 鏡頭框到牆外沙漠（iter-10 實測）
 					var to_center := -bs.global_position
@@ -266,6 +353,9 @@ func _process(_delta: float) -> void:
 
 
 func _snap(name_s: String) -> void:
+	# 先等 physics 再等 process：渲染幀排在 process 之後，只等 process_frame
+	# 拿到的還是「上上步」的畫面（實測特效落地後截圖拍不到法陣）
+	await get_tree().physics_frame
 	await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(_dir.path_join(name_s))

@@ -26,6 +26,9 @@ enum Kind { WARRIOR, MAGE, BOSS }
 @export var boss_activate_range := 10.0
 ## 召喚動畫播完的兜底解鎖秒數（animation_finished 沒到也不卡死）
 const _SUMMON_FALLBACK := 3.0
+## 召喚體落地特效（地面塵爆貼花）與生成落地動畫
+const SUMMON_BURST_FX := "res://scenes/fx/SummonBurst.tscn"
+const SUMMON_SPAWN_ANIM: StringName = &"Spawn_Ground_Skeletons"
 
 var _home := Vector3.ZERO
 var _patrol_target := Vector3.ZERO
@@ -40,6 +43,8 @@ var _aroused := false
 var _summon_active := false
 ## BOSS：召喚體待動畫播完再落地（避免施法中途怪物先站出來）
 var _summon_pending: Array = []
+## 召喚體等 ModelHost 延遲掛好 anim 後播一次破土出場動畫
+var _anim_wait: Array = []
 var _summon_due := 0.0
 var _roar_done := false
 ## BOSS：脱戰計時（玩家離開 sight_range 多久後回防並重新靜默）
@@ -62,6 +67,7 @@ func enter(_event: Variant = null) -> void:
 
 func update(delta: float) -> void:
 	var m := char as MonsterAI
+	_tick_spawn_anims()
 	_atk_timer -= delta
 	_cast_timer -= delta
 	m.regen_mana(3.0, delta)
@@ -193,16 +199,57 @@ func _begin_summon(m: MonsterAI) -> void:
 	_atk_timer = _SUMMON_FALLBACK
 
 
-## 召喚體落地：走正式 register 路計入總數
+## 召喚體出場動畫輪詢：anim 由 ModelHost call_deferred 掛入，落地當幀拿不到；
+## 輪詢到就播 Spawn_Ground_Skeletons 一次（下幀起狀態機 play_state 接管，
+## 破土姿勢至少佔一幀＋特效同期落地）。
+func _tick_spawn_anims() -> void:
+	var i := _anim_wait.size()
+	while i > 0:
+		i -= 1
+		var s = _anim_wait[i]
+		if s == null or not is_instance_valid(s):
+			_anim_wait.remove_at(i)
+			continue
+		var cb := s as CharacterBase
+		if cb == null:
+			_anim_wait.remove_at(i)
+			continue
+		if cb.anim != null:
+			if cb.anim.has_animation(SUMMON_SPAWN_ANIM):
+				cb.anim.play(SUMMON_SPAWN_ANIM, -0.1, Animation.LOOP_NONE)
+			_anim_wait.remove_at(i)
+
+
+## 召喚體落地：走正式 register 路計入總數。落地瞬間疊地面塵爆貼花，
+## 並用 Spawn_Ground_Skeletons（破土爬出）取代站立動畫出場，
+## 避免召喚體「憑空站出來」（下輪法陣貼花的基礎）。
 func _release_summons(_m: MonsterAI) -> void:
 	_summon_due = _SUMMON_FALLBACK
+	var scene_root := _m.get_parent()
+	var fx_scene := load(SUMMON_BURST_FX) as PackedScene
+	if fx_scene == null:
+		push_warning("SummonBurst.tscn 載入失敗")
+	# 每個 pending 都生成一個特效，必須放在 s 有效性檢查「之前」——
+	# 放迴圈下方的話任何一個 s 無效就整個漏掉（實測只剩 1 個）
 	for e in _summon_pending:
+		if fx_scene != null:
+			var fx := fx_scene.instantiate() as Node3D
+			if fx != null:
+				# 先進樹再設 global_position（未進樹讀變換報
+				# !is_inside_tree()，同 Sfx 的 iter-10 雷）
+				scene_root.add_child(fx)
+				var fx_pos: Vector3 = e["pos"] + Vector3(0, 0.12, 0)
+				fx.set("global_position", fx_pos)
 		var s: Node = e["node"]
 		if s == null or not is_instance_valid(s):
 			continue
 		s.position = e["pos"]
-		_m.get_parent().add_child(s)
+		scene_root.add_child(s)
 		GameManager.register_monster(s)
+		# 出場動畫：ModelHost 是 call_deferred 掛模型，本幀 anim 還是 null，
+		# 放進 _anim_wait，等 update() 每幀輪詢到 anim 就緒播一次破土動畫。
+		if s is CharacterBase:
+			_anim_wait.append(s)
 	_summon_pending.clear()
 
 

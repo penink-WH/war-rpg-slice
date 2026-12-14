@@ -1,0 +1,60 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/fx/summon_rune.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/textures/fx/dust_smoke.png" id="2"]
+[ext_resource type="Script" path="res://scripts/fx/OneShotFx.gd" id="3"]
+
+[sub_resource type="QuadMesh" id="qm_rune"]
+size = Vector2(2.0, 2.0)
+orientation = 1
+
+[sub_resource type="StandardMaterial3D" id="sm_rune"]
+transparency = 1
+cull_mode = 0
+shading_mode = 0
+albedo_texture = ExtResource("1")
+emission_enabled = true
+emission = Color(0.7, 0.45, 1, 1)
+emission_energy_multiplier = 3.0
+# 法陣是貼地半透明貼花，和地面同深度排序層會被打底（實測：
+# 不設 render_priority 時被召喚體陰影/地面遮蓋若隱若現）
+render_priority = 10
+
+[sub_resource type="ParticleProcessMaterial" id="ppm_dust"]
+lifetime_randomness = 0.35
+direction = Vector3(0, 1, 0)
+spread = 55.0
+initial_velocity_min = 1.2
+initial_velocity_max = 3.0
+gravity = Vector3(0, -2.5, 0)
+scale_min = 0.25
+scale_max = 0.7
+texture = ExtResource("2")
+
+[sub_resource type="QuadMesh" id="qm_dust"]
+size = Vector2(0.5, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="sm_dust"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_texture = ExtResource("2")
+billboard_mode = 3
+
+[node name="SummonBurst" type="Node3D"]
+script = ExtResource("3")
+
+[node name="Rune" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+mesh = SubResource("qm_rune")
+surface_material_override/0 = SubResource("sm_rune")
+
+[node name="Dust" type="GPUParticles3D" parent="."]
+emitting = false
+amount = 24
+lifetime = 0.9
+one_shot = true
+explosiveness = 0.9
+process_material = SubResource("ppm_dust")
+draw_pass_1 = SubResource("qm_dust")
+local_coords = true
