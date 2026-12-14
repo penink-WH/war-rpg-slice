@@ -75,11 +75,13 @@ initial = &"Main"
 [node name="Main" type="Node" parent="StateMachine"]
 script = ExtResource("4")
 kind = 2
-sight_range = 10.0
+sight_range = 8.0
 attack_range = 2.4
 boss_attack_cooldown = 3.4
 summon_interval = 12.0
 summon_count = 2
+boss_patrol_radius = 2.0
+boss_activate_range = 10.0
 
 [node name="Hit" type="Node" parent="StateMachine"]
 script = ExtResource("5")

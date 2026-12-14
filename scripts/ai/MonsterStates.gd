@@ -16,8 +16,16 @@ enum Kind { WARRIOR, MAGE, BOSS }
 @export var boss_attack_cooldown := 3.4
 @export var summon_interval := 12.0
 @export var summon_count := 2
+## BOSS：召喚動畫片段（Summon 狀態經 anim_override 使用）
+@export var boss_summon_anim: StringName = &"Spellcast_Summon"
 ## BOSS：召喚用的骷髅兵場景（.tscn 由 SpawnSystem 注入，避免場景互相引用）
 @export var summon_scene: PackedScene
+## BOSS：鎮守點巡視半徑（未激活時在王座附近緩步巡場）
+@export var boss_patrol_radius := 2.0
+## BOSS：激活距離——玩家進入才怒吼開戰（觸發式戰鬥，不提前追擊）
+@export var boss_activate_range := 10.0
+## 召喚動畫播完的兜底解鎖秒數（animation_finished 沒到也不卡死）
+const _SUMMON_FALLBACK := 3.0
 
 var _home := Vector3.ZERO
 var _patrol_target := Vector3.ZERO
@@ -26,6 +34,16 @@ var _atk_timer := 0.0
 var _cast_timer := 0.0
 var _summon_timer := 0.0
 var _swing_active := false
+## BOSS：是否已被玩家觸發激活（怒吼＋開戰）；激活前只巡場不追擊
+var _aroused := false
+## BOSS：召喚動畫播放中（站定，播完由 on_anim_finished 或兜底解鎖）
+var _summon_active := false
+## BOSS：召喚體待動畫播完再落地（避免施法中途怪物先站出來）
+var _summon_pending: Array = []
+var _summon_due := 0.0
+var _roar_done := false
+## BOSS：脱戰計時（玩家離開 sight_range 多久後回防並重新靜默）
+var _despawn_timer := 0.0
 
 
 func enter(_event: Variant = null) -> void:
@@ -35,6 +53,11 @@ func enter(_event: Variant = null) -> void:
 	_cast_timer = 0.0
 	_summon_timer = summon_interval * 0.6
 	_swing_active = false
+	# 注意：不在此重置 _aroused/_roar_done——讀檔回到已激戰的戰場不該重新怒吼；
+	# 每局新局是新的 State 節點實例，預設值就是未激活。
+	if kind == Kind.BOSS and boss_patrol_radius > 0.0:
+		# 未激活/回防巡場用王座前小半徑，不用通用巡邏半徑
+		patrol_radius = boss_patrol_radius
 
 
 func update(delta: float) -> void:
@@ -42,13 +65,47 @@ func update(delta: float) -> void:
 	_atk_timer -= delta
 	_cast_timer -= delta
 	m.regen_mana(3.0, delta)
+	if kind == Kind.BOSS:
+		# 召喚體延遲落地：動畫播到一半才生成（呼叫向下，不经 find_target）
+		if not _summon_pending.is_empty():
+			_summon_due -= delta
+			if _summon_due <= 0.0:
+				_release_summons(m)
+		var target := m.find_target()
+		if not _aroused:
+			# 未激活：玩家進入 boss_activate_range 才怒吼開戰。
+			# 用大於一般 sight_range 的專屬距離，AI 才不會提前脫位追擊。
+			if target != null \
+					and m.global_position.distance_to(target.global_position) <= boss_activate_range:
+				_aroused = true
+				if not _roar_done:
+					_roar_done = true
+					Sfx.play_at(&"boss_roar", m.global_position, -2.0)
+			else:
+				m.target = null
+				_patrol(m, delta)
+				return
+		# 已激活：進入视野才接戰；在视野外（激活圈與视野圈之間）持續 5 秒
+		# → 脱戰回防、重新靜默巡場
+		if target != null and m.global_position.distance_to(target.global_position) <= sight_range:
+			_despawn_timer = 0.0
+			m.target = target
+			_boss_fight(m, target, delta)
+		else:
+			_despawn_timer += delta
+			if _despawn_timer >= 5.0:
+				_aroused = false
+				_summon_timer = summon_interval * 0.6
+				_home = m.global_position
+				_pick_patrol()
+			m.target = null
+			_patrol(m, delta)
+		return
 	var target := m.find_target()
 	if target != null and m.global_position.distance_to(target.global_position) <= sight_range:
 		m.target = target
 		if kind == Kind.WARRIOR:
 			_chase_melee(m, target, delta)
-		elif kind == Kind.BOSS:
-			_boss_fight(m, target, delta)
 		else:
 			_kite_cast(m, target, delta)
 	else:
@@ -56,23 +113,31 @@ func update(delta: float) -> void:
 		_patrol(m, delta)
 
 
-## 動畫播完回調（CharacterBase 轉發）：BOSS 旋擊結束才允許下次攻擊
+## 動畫播完回調（CharacterBase 轉發）：BOSS 旋擊/召喚結束才解鎖下一步
 func on_anim_finished() -> void:
-	if kind == Kind.BOSS and _swing_active:
+	if kind != Kind.BOSS:
+		return
+	if _swing_active:
 		_swing_active = false
 		_atk_timer = boss_attack_cooldown
+	elif _summon_active:
+		_summon_active = false
 
 
 func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
+	if _swing_active or _summon_active:
+		# 旋擊／召喚中：站定（判定與召喚體由延遲佇列觸發）
+		m.velocity.x = 0.0
+		m.velocity.z = 0.0
+		if _summon_active:
+			_summon_due -= delta
+			if _summon_due <= 0.0:
+				_release_summons(m)
+		return
 	_summon_timer -= delta
 	if _summon_timer <= 0.0 and m.hp > 0.0:
 		_summon_timer = summon_interval
-		_summon(m)
-	if _swing_active:
-		# 旋擊中：站定揮砍（判定由 schedule_melee_sweep 延遲觸發）
-		m.velocity.x = 0.0
-		m.velocity.z = 0.0
-		return
+		_begin_summon(m)
 	var to := target.global_position - m.global_position
 	to.y = 0
 	var dist := to.length()
@@ -98,11 +163,14 @@ func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
 			_atk_timer = boss_attack_cooldown + 2.4
 
 
-## BOSS 召喚：在附近生成骷髏兵並走正式 register 路計入總數
-func _summon(m: MonsterAI) -> void:
+## BOSS 召喚（第一段）：播 Summon 動畫＋音效，召喚體先暫存，
+## 動畫進行 0.8s 後才落地（_release_summons）。測試可直接呼叫本函數。
+func _begin_summon(m: MonsterAI) -> void:
 	if summon_scene == null:
 		return
-	Sfx.play_at(&"boss_summon", m.global_position, -2.0)
+	_summon_active = true
+	_summon_due = 0.8
+	_summon_pending.clear()
 	for i in summon_count:
 		var s := summon_scene.instantiate()
 		if s == null:
@@ -112,9 +180,40 @@ func _summon(m: MonsterAI) -> void:
 		var pos := m.global_position + Vector3(cos(ang) * d, 0.1, sin(ang) * d)
 		pos.x = clampf(pos.x, -6.5, 6.5)
 		pos.z = clampf(pos.z, -6.5, 6.5)
-		s.position = pos
-		m.get_parent().add_child(s)
+		_summon_pending.append({"node": s, "pos": pos})
+	# 召喚動畫：覆寫 Idle 槽位（追擊/受擊覆寫 Attack 不受影響，回 Idle 時
+	# 自動切回）。play_state_named 順帶覆寫了 Attack，立即還原旋擊片段。
+	if m.has_method("play_state_named"):
+		m.call("play_state_named", boss_summon_anim)
+		m.anim_override[&"Attack"] = boss_attack_anim
+	if m.anim != null and m.anim.has_animation(boss_summon_anim):
+		m.anim.play(boss_summon_anim, -0.1, Animation.LOOP_NONE)
+	Sfx.play_at(&"boss_summon", m.global_position, -2.0)
+	# 兜底：動畫事件沒到也在 3 秒後解鎖（ Summon 動畫約 2.4s）
+	_atk_timer = _SUMMON_FALLBACK
+
+
+## 召喚體落地：走正式 register 路計入總數
+func _release_summons(_m: MonsterAI) -> void:
+	_summon_due = _SUMMON_FALLBACK
+	for e in _summon_pending:
+		var s: Node = e["node"]
+		if s == null or not is_instance_valid(s):
+			continue
+		s.position = e["pos"]
+		_m.get_parent().add_child(s)
 		GameManager.register_monster(s)
+	_summon_pending.clear()
+
+
+## 相容舊測試路徑：立即召喚（不等動畫）。
+## 回傳本次實際排進佇列的召喚體數——boss_test 拿它與 hostile_monster 增量對帳，
+## 不依賴 queue_free 時機（同幀內舊怪仍留在群組會干擾計數）。
+func _summon(m: MonsterAI) -> int:
+	_begin_summon(m)
+	var n := _summon_pending.size()
+	_release_summons(m)
+	return n
 
 
 func _pick_patrol() -> void:

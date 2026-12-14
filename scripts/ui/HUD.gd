@@ -10,8 +10,13 @@ extends Control
 @onready var result_panel: Panel = %ResultPanel
 @onready var result_label: Label = %ResultLabel
 @onready var new_record_label: Label = %NewRecordLabel
+@onready var boss_box: Control = %BossBox
+@onready var boss_bar: ProgressBar = %BossBar
 
 var _player: PlayerController = null
+var _boss: Node = null
+var _boss_fill_normal: StyleBoxFlat = null
+var _boss_fill_dying: StyleBoxFlat = null
 var _fonts: Font = null
 var _best_key := ""
 
@@ -19,6 +24,11 @@ var _best_key := ""
 func _ready() -> void:
 	_fonts = load("res://assets/fonts/NotoSansTC.ttf")
 	apply_font()
+	# BOSS 血條 fills 預製（正常橙紅／瀕死暗紅），每幀只做 override 切換
+	_boss_fill_normal = StyleBoxFlat.new()
+	_boss_fill_normal.bg_color = Color(0.72, 0.32, 0.08, 1)
+	_boss_fill_dying = StyleBoxFlat.new()
+	_boss_fill_dying.bg_color = Color(0.45, 0.08, 0.06, 1)
 	GameManager.player_hp_changed.connect(_on_hp)
 	GameManager.player_mana_changed.connect(_on_mana)
 	GameManager.monster_count_changed.connect(func(_a, _t): _update_quest())
@@ -55,6 +65,24 @@ func _process(_delta: float) -> void:
 		slash_cd.text = _cd_text(_player, &"slash", "左鍵 斬擊")
 		fire_cd.text = _cd_text(_player, &"fireball", "E 火球")
 		dodge_cd.text = _cd_text(_player, &"dodge", "空白鍵 閃避")
+	_update_boss_bar()
+
+
+## 屏幕頂部 BOSS 血條：場上有亡靈將領才顯示，每幀跟血（低量轉暗紅）。
+func _update_boss_bar() -> void:
+	if _boss == null or not is_instance_valid(_boss):
+		_boss = get_tree().get_first_node_in_group("boss_warlord")
+	if _boss == null:
+		boss_box.visible = false
+		return
+	var max_hp: float = float(_boss.get("stats").max_hp) if _boss.get("stats") != null else 220.0
+	var hp: float = float(_boss.get("hp"))
+	boss_box.visible = true
+	boss_bar.max_value = max_hp
+	boss_bar.value = clampf(hp, 0.0, max_hp)
+	# 低於 30% 轉暗紅提示瀕死：用 theme 覆寫（取得共用 StyleBox 改色會污染其他條）
+	boss_bar.add_theme_stylebox_override("fill",
+		_boss_fill_dying if hp <= max_hp * 0.3 else _boss_fill_normal)
 
 
 func _cd_text(p: PlayerController, id: StringName, label_s: String) -> String:

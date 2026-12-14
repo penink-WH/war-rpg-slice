@@ -40,6 +40,9 @@ static func _play(sound: StringName, pos: Variant, volume_db: float, pitch: floa
 		player = AudioStreamPlayer.new()
 	else:
 		var p3 := AudioStreamPlayer3D.new()
+		# global_position 必須進樹後才有效（未進樹讀取變換會報
+		# "!is_inside_tree()"）——先掛進 root 再設位置
+		tree.root.add_child(p3)
 		p3.global_position = pos
 		p3.max_distance = 25.0
 		player = p3
@@ -47,7 +50,8 @@ static func _play(sound: StringName, pos: Variant, volume_db: float, pitch: floa
 	player.volume_db = volume_db
 	player.pitch_scale = pitch * randf_range(0.95, 1.05)
 	player.bus = _bus
-	tree.root.add_child(player)
+	if player.get_parent() == null:
+		tree.root.add_child(player)
 	player.finished.connect(player.queue_free)
 	player.play()
 

@@ -107,3 +107,9 @@
 - BOSS 戰前巡場＋玩家靠近才激活怒吼；召喚時播 Spawn_Ground_Skeletons 動畫。
 - 屏幕頂部 BOSS 血條。
 - 天空頂部偏灰白，可再加深 sky_top_color。（舊）
+
+## iter-10：BOSS 觸發式戰鬥＋屏幕頂部血條（2026-12-15）
+- 詳見 `logs/iteration-10.md`。驗證鏈全過：真跑 0 錯 → smoke PASS（611/89/7/3）→ save/ability/audio/bgm_loop/boss 五測 PASS → macOS export 167M → `--boss-shot` 三張＋menu 截圖親眼＋視覺模型雙重確認：頂部「亡靈將領」橘色血條、巨大 BOSS 正面聳立玩家對峙、地平線完整、全繁中無 emoji。
+- 新增：未激活 BOSS 小半徑靜默巡場，玩家進入 10m 怒吼開戰（boss_roar）；脱戰（離開视野 5 秒回防重新靜默）；召喚改 `_begin_summon`（Spellcast_Summon 動畫）→ 0.8s 後 `_release_summons` 落地；HUD 頂部 BOSS 血條（<30% 預製 StyleBoxFlat 轉暗紅）。BoneWarlord.tscn：sight_range 8、boss_patrol_radius 2、boss_activate_range 10。
+- 修復：Sfx `AudioStreamPlayer3D` 未進樹設 global_position 每幀噴 `!is_inside_tree()`——先 add_child 再設位置。
+- 關鍵雷（必讀）：**CameraRig._physics_process 每幀覆蓋相機**，截圖模式一次性 look_at 無效，必須在 _process 每幀釘位＋關 CameraRig 程序；**截圖俯角窗口極窄**（瞄太低懸空灰幕、瞄太高地平線出畫），側偏偏移軸＝連線×UP（拿反變拉距離）；**凍結記出生點要在場景搬移之前**；骨架 rotation.y=0 面向 -Z（實測）；`play_state_named` 會覆寫 Attack 槽，呼叫後要立即還原。
