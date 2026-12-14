@@ -117,6 +117,10 @@ layout_mode = 2
 disabled = true
 text = "继续游戏"
 
+[node name="SettingsBtn" type="Button" parent="Panel/Buttons"]
+layout_mode = 2
+text = "设置"
+
 [node name="QuitBtn" type="Button" parent="Panel/Buttons"]
 layout_mode = 2
 text = "离开游戏"

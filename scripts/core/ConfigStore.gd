@@ -6,6 +6,8 @@ const SECTION := "general"
 
 const DEFAULTS := {
 	"master_volume": 1.0,
+	"sfx_volume": 1.0,
+	"bgm_volume": 0.8,
 	"mouse_sensitivity": Constants.MOUSE_SENSITIVITY_DEFAULT,
 }
 
@@ -35,10 +37,28 @@ static func set_value(key: String, value: Variant) -> void:
 	cfg.save(Constants.SETTINGS_PATH)
 
 
-## 開局套用：主音量（線性→主总线）、滑鼠靈敏度由 PlayerController 自讀。
+## 開局套用：三條 bus 音量（線性→dB）。呼叫前需先 AudioBuses.ensure_buses()。
 static func apply_audio() -> void:
-	var master := clampf(float(get_value("master_volume", 1.0)), 0.0, 1.0)
-	var bus := AudioServer.get_bus_index("Master")
-	if bus >= 0:
-		AudioServer.set_bus_volume_db(bus, linear_to_db(master))
-		AudioServer.set_bus_mute(bus, master <= 0.001)
+	_set_bus("Master", get_value("master_volume", 1.0))
+	_set_bus("Sfx", get_value("sfx_volume", 1.0))
+	_set_bus("Bgm", get_value("bgm_volume", 0.8))
+
+
+static func _set_bus(bus_name: String, linear: Variant) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	var v := clampf(float(linear), 0.0, 1.0)
+	AudioServer.set_bus_volume_db(idx, linear_to_db(v))
+	AudioServer.set_bus_mute(idx, v <= 0.001)
+
+
+## 立即套用單一音量項目（設定選單拖條時用，線性值 0..1）
+static func apply_volume_now(key: String) -> void:
+	match key:
+		"master_volume":
+			_set_bus("Master", get_value(key, 1.0))
+		"sfx_volume":
+			_set_bus("Sfx", get_value(key, 1.0))
+		"bgm_volume":
+			_set_bus("Bgm", get_value(key, 0.8))

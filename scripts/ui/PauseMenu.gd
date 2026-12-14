@@ -11,6 +11,7 @@ func _ready() -> void:
 	panel.visible = false
 	var btns := $Root/PausePanel/Buttons
 	btns.get_node("ResumeBtn").pressed.connect(_on_resume)
+	btns.get_node("SettingsBtn").pressed.connect(_on_settings)
 	btns.get_node("SaveQuitBtn").pressed.connect(_on_save_and_quit)
 	var fonts: Font = load("res://assets/fonts/NotoSansTC.ttf")
 	if fonts != null:
@@ -42,6 +43,12 @@ func _close() -> void:
 	panel.visible = false
 	GameManager.set_paused(false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_settings() -> void:
+	var ps: PackedScene = load("res://scenes/ui/SettingsMenu.tscn")
+	if ps != null:
+		add_child(ps.instantiate())
 
 
 func _on_resume() -> void:

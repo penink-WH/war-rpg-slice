@@ -3,6 +3,7 @@ extends Area3D
 
 @export var pickup_name := "Ancient Relic"
 var _bob_t := 0.0
+var _collected := false
 
 
 func _ready() -> void:
@@ -47,15 +48,21 @@ func _on_touch_body(_b: Node3D) -> void:
 
 
 func _collect() -> void:
+	if _collected:
+		return
+	_collected = true
 	# 先摘出群組再報帳：勝利檢查以 "relic" 群組清點為準，避免計到正消失的這顆
 	remove_from_group("relic")
 	GameManager.on_relic_collected(pickup_name)
-	Sfx.play_at(&"pickup", global_position, -2.0)
+	# 位置要在釋放前取：body/area 訊號可能在父節點 queue_free 之後才送達
+	# （此時本節點已不在樹上，global_position 會報錯）
+	var pos := global_position if is_inside_tree() else position
+	Sfx.play_at(&"pickup", pos, -2.0)
 	var fx: PackedScene = load("res://scenes/fx/HitSpark.tscn")
-	if fx != null:
+	if fx != null and is_inside_tree():
 		var inst := fx.instantiate()
 		var sc := get_tree().current_scene
 		if sc != null:
 			sc.add_child(inst)
-		inst.global_position = global_position
+		inst.global_position = pos
 	queue_free()

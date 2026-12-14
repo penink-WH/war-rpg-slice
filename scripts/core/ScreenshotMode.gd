@@ -2,23 +2,30 @@ extends Node
 ## 測試輔助：--shots-dir <dir> 啟動時，先截主選單，再進遊戲從多角度截圖後離開。
 ## 直接控制相機（不經 CameraRig），保證每張都是「俯視角色＋場景」的遊戲感畫面。
 ## 只在帶有自訂指令參數時啟用，正式版不受影響。
-## 注意：截圖需要真實渲染，必須用「非 headless」模式跑（配合 macOS 虛擬顯示或離屏）。
+## 注意 1：截圖需要真實渲染，必須用「非 headless」模式跑（配合 macOS 虛擬顯示或離屏）。
+## 注意 2：自訂參數必須放在 `--` 之後（Godot 4.8 實測：`godot --path . --shots-dir X`
+##   的參數不會進 get_cmdline_user_args()，只有 `godot --path . -- --shots-dir X` 才會）。
 
 var _dir := ""
 var _frames := 0
 var _shots := 0
 var _in_game := false
 var _menu_done := false
+var _menu_shot_frame := 0
+var _in_game_frame := 0
+var _menu_ready := false
+var _settings_shot := false
 const MAX_SHOTS := 3
 const ANGLES := [0.0, PI * 0.66, PI * 1.33]
 
 
-func _ready() -> void:
+func _enter_tree() -> void:
 	var args := OS.get_cmdline_user_args()
 	for i in args.size():
 		if args[i] == "--shots-dir" and i + 1 < args.size():
 			_dir = args[i + 1]
-			break
+		elif args[i] == "--settings-shot":
+			_settings_shot = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -35,24 +42,54 @@ func _on_root_ready(_n: Node) -> void:
 	for i in 15:
 		await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
+	# 等選單背景世界真的建好（Menu.backdrop_ready，背景相機已 current）再截，
+	# 否則切場景最初十幾幀 SubViewport 全黑（實測 menu.png 全黑）。
+	# 輪詢 root 下節點＋訊號：change_scene 同步完成後 current_scene 更新時機不可靠
+	for attempt in 600:
+		var menu := get_tree().root.get_node_or_null("MainMenu")
+		if menu != null and menu.has_signal("backdrop_ready"):
+			menu.connect("backdrop_ready", _on_menu_ready, CONNECT_ONE_SHOT)
+			break
+		await get_tree().process_frame
 
 
-func _go_menu() -> void:
-	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
+func _on_menu_ready() -> void:
+	_menu_ready = true
 
 
 func _process(_delta: float) -> void:
 	_frames += 1
-	if _frames == 90 and not _menu_done:
+	# 選單背景（SubViewport 世界）建好前不截：切場景那幀 Viewport 還是全黑。
+	# 後備：超過 600 幀仍未收到 backdrop_ready 也照截，避免整個流程卡死
+	if not _menu_ready and _frames < 600:
+		return
+	if _frames >= 90 and not _menu_done:
 		_menu_done = true
+		_menu_shot_frame = _frames
 		_snap("menu.png")
 		return
-	# 選單截圖後等 2 秒（約 120 幀）讓選單世界建好，再進遊戲
-	if _menu_done and not _in_game and _frames == 450:
+	# 選單截圖後再等 90 幀讓選單世界（背景環繞相機）穩定，再進遊戲
+	if _menu_done and not _in_game and _frames >= _menu_shot_frame + 90:
 		_in_game = true
+		_in_game_frame = _frames
+		if _settings_shot:
+			# iter-3 驗證用：開設定選單截一張後結束（不進遊戲）
+			var menu := get_tree().root.get_node_or_null("MainMenu")
+			var btn: Button = null
+			if menu != null:
+				btn = menu.get_node_or_null("Panel/Buttons/SettingsBtn") as Button
+			if btn != null:
+				btn.emit_signal("pressed")  # 與玩家點擊同路徑
+				await get_tree().process_frame
+				await get_tree().process_frame
+				await get_tree().process_frame
+				_snap("menu_settings.png")
+				await get_tree().create_timer(0.4).timeout
+				get_tree().quit()
+				return
 		get_tree().change_scene_to_file("res://scenes/main/Main.tscn")
 		return
-	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _frames > 500:
+	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10:
 		var scene := get_tree().current_scene
 		if scene == null or scene.name != &"Main":
 			return

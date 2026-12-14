@@ -18,7 +18,7 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	_frames += 1
-	if _frames == 40 and not _done:
+	if _frames == 55 and not _done:
 		_done = true
 		var player := _main.get_node_or_null("Player")
 		var world := _main.get_node_or_null("World")
@@ -41,5 +41,12 @@ func _process(_delta: float) -> bool:
 			quit(1)
 		else:
 			print("SMOKE PASS")
+			# 讓 Main 自己收尾 BGM（stop＋擰 stream＋移除節點）。headless 無播放
+			# 裝置，play() 過的 WAV 在退出時必報 ObjectDB／資源洩漏——Godot 4.8
+			# 已知行為（最小重現：一個 play 過的 AudioStreamPlayer 怎麼清都洩漏），
+			# 僅污染測試輸出，不影響真機。以 SMOKE PASS/FAIL 為準。
+			if _main.has_method("_shutdown_bgm"):
+				_main.call("_shutdown_bgm")
+			await process_frame
 			quit(0)
 	return false

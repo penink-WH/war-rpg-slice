@@ -4,12 +4,16 @@ extends Control
 
 @onready var continue_btn: Button = %ContinueBtn
 
+signal backdrop_ready
+
 var _world_ready := false
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	GameManager.state = GameManager.AppState.MENU
+	AudioBuses.ensure_buses()
+	ConfigStore.apply_audio()
 	var fonts: Font = load("res://assets/fonts/NotoSansTC.ttf")
 	if fonts != null:
 		for n in find_children("*", "Label", true, false):
@@ -26,8 +30,15 @@ func _ready() -> void:
 	continue_btn.disabled = not (load_pending and SaveSystem.has_save())
 	$Panel/Buttons/NewGameBtn.pressed.connect(_on_new_game)
 	continue_btn.pressed.connect(_on_continue)
+	$Panel/Buttons/SettingsBtn.pressed.connect(_on_settings)
 	$Panel/Buttons/QuitBtn.pressed.connect(func(): get_tree().quit())
 	_build_backdrop()
+
+
+func _on_settings() -> void:
+	var ps: PackedScene = load("res://scenes/ui/SettingsMenu.tscn")
+	if ps != null:
+		add_child(ps.instantiate())
 
 
 ## 背景：真實世界場景＋騎士模型，相機環繞，渲染進 SubViewport。
@@ -71,6 +82,9 @@ func _build_backdrop() -> void:
 	# 相機的 viewport 就是所在 SubViewport，自動成為該視窗的 current
 	cam.current = true
 	_world_ready = true
+	# 注意：不能在这里 emit——_ready 呼叫鏈中監聽者若同步 change_scene，
+	# 本節點會「正在進入樹時被釋放」直接崩潰。延後一幀再發。
+	call_deferred("emit_signal", "backdrop_ready")
 
 
 var _pivot: Node3D = null

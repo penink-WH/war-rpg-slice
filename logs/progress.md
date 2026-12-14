@@ -42,4 +42,15 @@
 ### 下輪待辦
 - 主選單遠景地平線黑帶（底板外）→ 遠霧或擴大底板。
 - BGM 循環點改依 sample 精算。
-- 設定選單 UI（音量/靈敏度滑條）目前只有持久化，無調整介面。
+- ~~設定選單 UI（音量/靈敏度滑條）目前只有持久化，無調整介面。~~ → iter-3 已完成
+
+## iter-3：設定選單 UI（音量／靈敏度）＋音訊 bus 分離（2026-12-14）
+- 詳見 `logs/iteration-3.md`。驗證鏈全過：parse 乾淨 → smoke PASS ×6（聖物保底離玩家 1.5m 修掉 relics=2 偶發）→ save_test PASS → audio_test PASS（bus/dB/滑條/持久化）→ macOS export 74MB → 截圖看圖（主選單＋**設置面板四條滑條渲染正確**＋遊戲三方位）。
+- 新模組：AudioBuses（執行期 Sfx/Bgm bus）、SettingsMenu（Modal 四滑條即存即生效）、ConfigStore 音量扩展、主選單與暫停選單皆接 SettingsBtn。
+- 關鍵雷（必讀）：**自訂參數要放 `--` 之後**才會進 `get_cmdline_user_args()`（`godot --path . -- --shots-dir X`）；headless `play()` 過的 WAV 退出必報 ObjectDB 洩漏（4.8 已知行為，PASS 字樣為準）；`AudioServer.add_bus()` GDScript 綁定不收 AudioStreamBusLayout，要 `set_bus_name/send`；截圖要等 `Menu.backdrop_ready` 否則純黑。
+
+### 下輪待辦
+- 主選單遠景地平線黑帶（底板外）→ 遠霧或擴大底板。
+- BGM 循環點改依 sample 精算。
+- 截圖相機繞位會穿進怪物模型（shot_3 近裁剪）→ 半徑/高度調整。
+- 暫停選單「設置」入口的截圖驗證。

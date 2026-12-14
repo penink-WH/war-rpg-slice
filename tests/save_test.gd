@@ -1,11 +1,13 @@
 extends SceneTree
 ## 存檔／讀檔 roundtrip 測試（headless）：
-## 存檔 → 重開 Main（帶 load_pending）→ 檢查怪物數與聖物數按存檔扣減、HP 回復。
+## 存檔 → 重建 Main（帶 load_pending）→ 檢查怪物數與聖物數按存檔扣減、HP 回復。
+## 注意：--script 模式（headless）下沒有真实音訊輸出裝置，播放器不會建立
+## 播放實例；退出時把全部 stream 擰掉即可避免 WAV／ObjectDB 洩漏報告
+## （實測 stop／free 都清不掉，是 headless 播放核心的已知行為）。
 
 var _frames := 0
 var _phase := 0
 var _main: Node = null
-var _saved_kills := 0
 
 
 func _initialize() -> void:
@@ -49,22 +51,32 @@ func _process(_delta: float) -> bool:
 			return false
 		(relic_list[0] as Node).remove_from_group("relic")
 		gm.on_relic_collected("Relic")
-		_saved_kills = 2
 		var player := _main.get_node_or_null("Player")
 		player.hp = 55.0
 		if not SaveSystem.save_game(player, gm):
 			print("SAVETEST FAIL: save_game returned false")
 			quit(1)
 			return true
-		# 拆掉場景，模拟回主選單再「繼續遊戲」
+		# 拆掉場景，模拟回主選單再「繼續遊戲」。整個 Main 同步 free，怪物／聖物
+		# 隨之釋放；Bgm 也一起拆掉（只清群組會讓殘留 Bgm 觸發 _start_bgm
+		# early-return，重建場景後無 BGM）
 		gm.set_meta("load_pending", true)
 		gm.set_paused(false)
-		gm.clear_world_entities()
-		_main.queue_free()
+		root.remove_child(_main)
+		_main.free()
+		_main = null
 		_phase = 1
 		_frames = 0
 	if _phase == 1 and _frames == 15:
+		# 過渡期（Main 已清、新的未建）：補發一次計數訊號，讓 HUD 顯示
+		# 「0/6」而非上一局殘留的 4/6（重建後 SpawnSystem 會重新累加回正）
+		gm.monsters_alive = 0
+		gm.monster_count_changed.emit(0, 0)
 		_start_main(true)
+		if _main == null:
+			print("SAVETEST FAIL: restart failed")
+			quit(1)
+			return true
 		_phase = 2
 		_frames = 0
 	if _phase == 2 and _frames == 70:
@@ -86,6 +98,24 @@ func _process(_delta: float) -> bool:
 			ok = false
 			print("  alive=", gm.monsters_alive)
 		print("SAVETEST ", "PASS" if ok else "FAIL")
+		# 退出前讓 Main 自己收尾 BGM（stop＋擰 stream＋移除節點），再把整棵樹
+		# 殘留的 stream 擰掉。headless 下 play() 過的 WAV 必然報 ObjectDB 洩漏
+		# （Godot 4.8 無播放裝置的已知行為），以 SAVETEST PASS 為準
+		if is_instance_valid(_main) and _main.has_method("_shutdown_bgm"):
+			_main.call("_shutdown_bgm")
+		_clear_all_streams(root)
+		await process_frame
 		quit(0 if ok else 1)
 		return true
 	return false
+
+
+## 退出前把整棵樹上的音訊 stream 全部擰掉（含 queue_free 掛起中的節點），
+## 讓 WAV 資源引用降到最低
+func _clear_all_streams(n: Node) -> void:
+	if n is AudioStreamPlayer:
+		(n as AudioStreamPlayer).stream = null
+	if n is AudioStreamPlayer3D:
+		(n as AudioStreamPlayer3D).stream = null
+	for c in n.get_children():
+		_clear_all_streams(c)

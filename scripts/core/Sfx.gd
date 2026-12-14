@@ -12,6 +12,11 @@ static func _ready_bus() -> void:
 		_bus = "Master" if AudioServer.get_bus_index("Master") >= 0 else ""
 
 
+## 由 AudioBuses 指定實際 bus（預設 Master；Sfx bus 建立後切換）
+static func set_bus(name: String) -> void:
+	_bus = name
+
+
 ## 2D 播放（選單/HUD 類）
 static func play(sound: StringName, volume_db := 0.0, pitch := 1.0) -> void:
 	_play(sound, null, volume_db, pitch)

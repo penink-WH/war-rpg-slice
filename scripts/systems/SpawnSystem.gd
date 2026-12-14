@@ -48,6 +48,17 @@ func spawn_all() -> void:
 		var ang := randf() * TAU
 		var d := randf_range(1.5, 4.0)
 		r.position = Vector3(cos(ang) * d, 0.6, sin(ang) * d)
+		# 至少離玩家 1.5m：玩家出生點隨機漂移，貼身聖物會在進樹同幀被碰觸
+		# 自動撿走，玩家根本看不到（smoke 偶發 relics<3 的根因）
+		var pl2 := get_tree().get_first_node_in_group("player") as Node3D
+		if pl2 != null:
+			var flat := Vector3(r.position.x, 0.0, r.position.z)
+			var pp := Vector3(pl2.global_position.x, 0.0, pl2.global_position.z)
+			if flat.distance_to(pp) < 1.5:
+				var away := flat - pp
+				if away.length_squared() < 0.0001:
+					away = Vector3(cos(ang), 0.0, sin(ang))
+				r.position = (pp + away.normalized() * 1.5) + Vector3(0, 0.6, 0)
 		get_parent().add_child(r)
 
 

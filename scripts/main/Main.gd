@@ -41,6 +41,7 @@ func _ready() -> void:
 			int(data.get("relics_collected", 0)))
 	GameManager.game_won.connect(_on_won)
 	GameManager.game_lost.connect(_on_lost)
+	AudioBuses.ensure_buses()
 	ConfigStore.apply_audio()
 	_start_bgm()
 	# 掉出世界外視為死亡（例如地圖破洞）
@@ -65,6 +66,22 @@ func _start_bgm() -> void:
 	p.bus = "Master"
 	add_child(p)
 	p.play()
+
+
+## 拆場／退出前的音訊收尾：把整棵樹上播放器的 stream 全部擰掉。
+## headless 無真實播放裝置，stop() 不會觸發播放核心的釋放路徑（實測：
+## 只要 WAV 有被 play() 過，stop／free 都清不掉，退出必報 ObjectDB 洩漏——
+## Godot 4.8 headless 已知行為，僅影響測試輸出，不影響真機），擰掉 stream
+## 可讓單測（無 play 殘留）保持乾淨輸出。Bgm 節點一併移除，
+## 避免重建場景時 _start_bgm 因殘留節點 early-return。
+func _shutdown_bgm() -> void:
+	var bgm := get_node_or_null("Bgm")
+	if bgm != null:
+		if bgm is AudioStreamPlayer:
+			(bgm as AudioStreamPlayer).stop()
+			bgm.stream = null
+		remove_child(bgm)
+		bgm.free()
 
 
 func _check_fall() -> void:
