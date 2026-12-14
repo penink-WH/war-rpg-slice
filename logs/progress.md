@@ -62,6 +62,16 @@
 - 關鍵雷（必讀）：`Input.parse_input_event()` 排在下一幀佇列、不會同步送達 CanvasLayer `_unhandled_input`——截圖驗證要直調開關函式；Control `anchors_preset=4` 的負 offset 參考點是視口左缘而非父 Panel 中心。
 
 ### 下輪待辦
-- 主選單遠景地平線黑帶（底板外）→ 遠霧或擴大底板。（舊）
+- ~~主選單遠景地平線黑帶（底板外）→ 遠霧或擴大底板。（舊）~~ → iter-5 已完成
 - BGM 循環點改依 sample 精算。（舊）
 - 截圖相機繞位會穿進怪物模型（shot_3 近裁剪）→ 半徑加大或高度拉高。
+
+## iter-5：地平線黑帶修復（遠霧＋天空 ground 色統一）（2026-12-15）
+- 詳見 `logs/iteration-5.md`。驗證鏈全過：執行期載入無 SCRIPT ERROR → smoke PASS（564/89/6/3）→ save_test PASS → macOS export 78MB → 四張截圖親眼看圖（menu/shot_1/shot_3 地平線連續暖灰漸層、無黑帶、無全黑、HUD 正常、無 emoji）。
+- 修法：World.tscn 開 `fog`（fog_sky_affect 0.55）＋ProceduralSkyMaterial 的 ground_bottom/horizon 調亮至霧色＋sky_energy 1.25；Menu.gd 選單 SubViewport 環境同步。
+- 關鍵雷（必讀）：**`--check-only` 在本專案掛住不退出**，改 `--quit-after 300` 真跑驗證；`sky_max_luminance` 壓死整片天空漸層（禁用）；ground 色在 ProceduralSkyMaterial 不在 Environment；`sky_curvature` 4.8 不存在；volumetric fog 是 Forward+ 限定（Mobile 直接忽略）。
+
+### 下輪待辦
+- BGM 循環點改依 sample 精算。（舊）
+- shot_3 截圖相機拍到怪物貼臉 → 截圖前先清場或避讓。
+- 天空頂部偏灰白，可再加深 sky_top_color。

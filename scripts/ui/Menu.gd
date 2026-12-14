@@ -60,6 +60,22 @@ func _build_backdrop() -> void:
 	var sky := Sky.new()
 	sky.sky_material = ProceduralSkyMaterial.new()
 	sub_e.sky = sky
+	# 地平線黑帶修法（SubViewport 版）：調亮 ProceduralSkyMaterial 的 ground 色
+	# 貼近霧色＋加大 sky_curvature，讓地平線附近被天空/霧撐亮。
+	# 注意：ground_* 與 sky_curvature 在 ProceduralSkyMaterial 上，不在 Environment。
+	# （實測反例：Environment.sky_max_luminance 會把整片天空壓成均勻灰、
+	# 遮死漸層；volumetric fog 是 Forward+ 限定，Mobile 渲染器直接忽略）
+	var psm := sky.sky_material as ProceduralSkyMaterial
+	if psm != null:
+		psm.ground_bottom_color = Color(0.45, 0.38, 0.32)
+		psm.ground_horizon_color = Color(0.76, 0.64, 0.5)
+		psm.sky_horizon_color = Color(0.78, 0.66, 0.52)
+		psm.sky_energy_multiplier = 1.25
+	sub_e.fog_enabled = true
+	sub_e.fog_light_color = Color(0.78, 0.66, 0.52)
+	sub_e.fog_density = 0.02
+	sub_e.fog_sky_affect = 0.55
+	sub_e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	sub_e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sub_e.ambient_light_color = Color(0.75, 0.78, 0.85)
 	sub_e.ambient_light_energy = 0.7
