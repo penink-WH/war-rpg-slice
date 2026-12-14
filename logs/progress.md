@@ -81,7 +81,12 @@
 - 修法：調相機參數治不了 AI 追擊（怪物本來就貼著玩家）——改在截圖第一張前 `queue_free()` 全部 `hostile_monster`（保留聖物道具，不動換場用的 `clear_world_entities()`）。
 - 關鍵雷（必讀）：視覺模型把懸浮圣物盾誤報「懸空異常」，那是設計中物件；截圖驗收前要先移除會主動靠近玩家的 entity。
 
+## iter-7：UI 語言統一繁體中文（2026-12-15）
+- 詳見 `logs/iteration-7.md`。驗證鏈全過：真跑無 SCRIPT ERROR → smoke PASS（605/89/6/3）→ save_test PASS → macOS export 75MB → 五張截圖視覺模型逐字確認全繁中、無簡體殘留、無缺字方框、無 emoji。
+- 範圍：HUD.gd 動態字串＋HUD/Pause/Main/Settings 四個 .tscn 的 text。掃描確認 scripts/scenes 可見字串零簡體。
+
 ### 下輪待辦
 - BGM 循環點改依 sample 精算。（舊）
 - 天空頂部偏灰白，可再加深 sky_top_color。
-- HUD 簡體字（任务/击败骷髅）——交付定位若為繁中需統一。
+- 玩法深度：任務目標僅「殺怪＋撿聖物」，可加 BOSS 或波次壓力提升切片完整度。
+- README_BUILD.md 與 store 素材清單（Steam-ready 交付項）若尚未齊全需補。

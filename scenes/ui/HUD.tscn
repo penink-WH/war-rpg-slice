@@ -84,7 +84,7 @@ offset_left = 20.0
 offset_top = 84.0
 offset_right = 700.0
 offset_bottom = 112.0
-text = "任务"
+text = "任務"
 theme_override_font_sizes/font_size = 17
 
 [node name="AbilitiesBox" type="VBoxContainer" parent="Root"]
@@ -98,7 +98,7 @@ theme_override_constants/separation = 4
 [node name="SlashCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "左键 斩击"
+text = "左鍵 斬擊"
 theme_override_font_sizes/font_size = 16
 
 [node name="FireCd" type="Label" parent="Root/AbilitiesBox"]
@@ -113,7 +113,7 @@ offset_left = 20.0
 offset_top = 700.0
 offset_right = 600.0
 offset_bottom = 730.0
-text = "WASD 移动  Shift 奔跑  空格 翻滚  Esc 暂停"
+text = "WASD 移動  Shift 奔跑  空白鍵 翻滾  Esc 暫停"
 theme_override_font_sizes/font_size = 14
 
 [node name="ResultPanel" type="Panel" parent="Root"]
@@ -144,7 +144,7 @@ offset_top = 12.0
 offset_right = 150.0
 offset_bottom = 72.0
 grow_horizontal = 2
-text = "结果"
+text = "結果"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 44
 
@@ -180,8 +180,8 @@ theme_override_constants/separation = 10
 
 [node name="RetryBtn" type="Button" parent="Root/ResultPanel/Buttons"]
 layout_mode = 2
-text = "再来一局"
+text = "再來一局"
 
 [node name="MenuBtn" type="Button" parent="Root/ResultPanel/Buttons"]
 layout_mode = 2
-text = "返回主菜单"
+text = "返回主選單"

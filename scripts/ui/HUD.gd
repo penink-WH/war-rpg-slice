@@ -51,7 +51,7 @@ func _process(_delta: float) -> void:
 				_player = c
 				break
 	if _player != null:
-		slash_cd.text = _cd_text(_player, &"slash", "左鍵 斩击")
+		slash_cd.text = _cd_text(_player, &"slash", "左鍵 斬擊")
 		fire_cd.text = _cd_text(_player, &"fireball", "E 火球")
 
 
@@ -75,7 +75,7 @@ func _on_mana(mp: float, max_mp: float) -> void:
 func _update_quest() -> void:
 	var relics_left := get_tree().get_nodes_in_group("relic").size()
 	var relic_done := maxi(0, GameManager.RELICS_REQUIRED - relics_left)
-	quest_label.text = "任务：击败骷髅（剩 %d）｜拾取圣物 %d/%d" % [
+	quest_label.text = "任務：擊敗骷髏（剩 %d）｜拾取聖物 %d/%d" % [
 		GameManager.monsters_alive,
 		mini(relic_done, GameManager.RELICS_REQUIRED),
 		GameManager.RELICS_REQUIRED]
@@ -83,7 +83,7 @@ func _update_quest() -> void:
 
 func _show_result(won: bool) -> void:
 	result_panel.visible = true
-	result_label.text = "胜利" if won else "你死了"
+	result_label.text = "勝利" if won else "你死了"
 	result_label.add_theme_color_override("font_color", Color(0.9, 0.75, 0.3) if won else Color(0.8, 0.25, 0.2))
 	if _fonts != null:
 		result_label.add_theme_font_override("font", _fonts)
@@ -96,9 +96,9 @@ func _show_result(won: bool) -> void:
 		var best: int = int(ConfigStore.get_value(_best_key, 99999))
 		if kills < best:
 			ConfigStore.set_value(_best_key, kills)
-			new_record_label.text = "新纪录：用 %d 次击杀完成！" % kills
+			new_record_label.text = "新紀錄：用 %d 次擊殺完成！" % kills
 		else:
-			new_record_label.text = "本次击杀 %d（纪录 %d）" % [kills, best]
+			new_record_label.text = "本次擊殺 %d（紀錄 %d）" % [kills, best]
 
 
 func _on_retry() -> void:

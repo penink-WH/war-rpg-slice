@@ -60,7 +60,7 @@ offset_top = 12.0
 offset_right = 100.0
 offset_bottom = 50.0
 grow_horizontal = 2
-text = "设置"
+text = "設置"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 26
 
@@ -112,7 +112,7 @@ value = 1.0
 
 [node name="BgmLabel" type="Label" parent="Root/Panel/Rows"]
 layout_mode = 2
-text = "音乐音量"
+text = "音樂音量"
 theme_override_font_sizes/font_size = 15
 
 [node name="BgmSlider" type="HSlider" parent="Root/Panel/Rows"]
@@ -127,7 +127,7 @@ value = 0.8
 
 [node name="SensLabel" type="Label" parent="Root/Panel/Rows"]
 layout_mode = 2
-text = "鼠标灵敏度"
+text = "滑鼠靈敏度"
 theme_override_font_sizes/font_size = 15
 
 [node name="SensSlider" type="HSlider" parent="Root/Panel/Rows"]
