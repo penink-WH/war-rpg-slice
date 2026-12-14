@@ -34,12 +34,14 @@ func update(delta: float) -> void:
 
 func _sweep(ab: AbilityData) -> void:
 	var p := char as PlayerController
+	Sfx.play_at(&"sword_swing", p.global_position, -6.0)
 	var dmg := ab.damage * (p.stats.attack_damage_mult if p.stats else 1.0)
 	var hits := CombatSystem.melee_sweep(
 		char.get_tree(), p, -Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z),
 		ab.range_m, cos(deg_to_rad(70.0)), CombatSystem.FACTION_MONSTER, dmg)
 	if not hits.is_empty():
 		FxHelper.spawn_hit_spark(char.get_tree(), (hits[0] as Node3D).global_position)
+		Sfx.play_at(&"hit_impact", (hits[0] as Node3D).global_position, -4.0)
 
 
 func exit() -> void:

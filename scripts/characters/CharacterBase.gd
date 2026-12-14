@@ -139,6 +139,13 @@ func _on_damaged(amount: float, from_node: Node3D) -> void:
 	take_damage(amount, from_node)
 
 
+func restore_vitals(new_hp: float, new_mana: float) -> void:
+	hp = clampf(new_hp, 1.0, _max_hp())
+	mana = clampf(new_mana, 0.0, _max_mana())
+	hp_changed.emit(hp, _max_hp())
+	mana_changed.emit(mana, _max_mana())
+
+
 func spend_mana(cost: float) -> bool:
 	if mana < cost:
 		return false

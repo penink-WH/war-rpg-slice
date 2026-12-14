@@ -39,6 +39,14 @@ func clear_world_entities() -> void:
 			r.queue_free()
 
 
+## 讀檔對帳：灌入累計擊殺/拾取數。relics_collected 不在此累加——
+## HUD 進度由 item_collected 訊號與 relic 群組清點負責，避免讀檔重複計數。
+func apply_loaded_progress(total: int, killed: int, _relics: int) -> void:
+	monsters_total = maxi(0, total)
+	monsters_alive = maxi(0, monsters_total - maxi(0, killed))
+	monster_count_changed.emit(monsters_alive, monsters_total)
+
+
 func register_monster(m: Node) -> void:
 	monsters_total += 1
 	monsters_alive += 1
@@ -51,16 +59,18 @@ func on_monster_died(_m: Node) -> void:
 	_check_victory()
 
 
-func on_relic_collected(item_name: String) -> void:
+func on_relic_collected(_item_name: String) -> void:
+	# 保留 item_collected 訊號給 HUD/任務；聖物勝利門檻以 relics 群組清點為準
 	relics_collected += 1
-	item_collected.emit(item_name, relics_collected)
+	item_collected.emit(_item_name, relics_collected)
 	_check_victory()
 
 
 func _check_victory() -> void:
 	if state != AppState.PLAYING:
 		return
-	if monsters_alive <= 0 and monsters_total > 0 and relics_collected >= RELICS_REQUIRED:
+	var relics_left := get_tree().get_nodes_in_group("relic").size()
+	if monsters_alive <= 0 and monsters_total > 0 and relics_left <= 0:
 		state = AppState.WON
 		game_won.emit()
 

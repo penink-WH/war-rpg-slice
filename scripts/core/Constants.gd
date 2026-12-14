@@ -10,6 +10,6 @@ const CAMERA_PITCH_MAX := 0.9
 const MOUSE_SENSITIVITY_DEFAULT := 0.0025
 const HIT_KNOCKBACK := 2.0
 const RESPAWN_DELAY := 2.5
-const SAVE_PATH := "user://save.dat"
+const SAVE_PATH := "user://save1.json"
 const SETTINGS_PATH := "user://settings.cfg"
 const ENGINE_VERSION := "0.1.0"

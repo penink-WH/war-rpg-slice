@@ -47,7 +47,10 @@ func _on_touch_body(_b: Node3D) -> void:
 
 
 func _collect() -> void:
+	# 先摘出群組再報帳：勝利檢查以 "relic" 群組清點為準，避免計到正消失的這顆
+	remove_from_group("relic")
 	GameManager.on_relic_collected(pickup_name)
+	Sfx.play_at(&"pickup", global_position, -2.0)
 	var fx: PackedScene = load("res://scenes/fx/HitSpark.tscn")
 	if fx != null:
 		var inst := fx.instantiate()

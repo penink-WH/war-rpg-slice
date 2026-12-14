@@ -18,6 +18,7 @@ func enter(_event: Variant = null) -> void:
 		_notified = true
 		char.died.emit()
 		GameManager.on_monster_died(char)
+		Sfx.play_at(&"monster_die", char.global_position, -3.0)
 
 
 func update(delta: float) -> void:

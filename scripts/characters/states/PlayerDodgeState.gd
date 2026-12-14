@@ -20,6 +20,7 @@ func enter(event: Variant = null) -> void:
 	if p.hurtbox != null:
 		p.hurtbox.set_invincible(true)
 	char.play_state(&"Dodge")
+	Sfx.play(&"dodge", -6.0)
 
 
 func update(delta: float) -> void:

@@ -1,5 +1,5 @@
 extends Control
-## HUD：HP/魔力條、招式冷卻、任務進度。純 Control 繪製 + Noto 字體，無 emoji。
+## HUD：HP/魔力條、招式冷卻、任務進度、勝負結算面板。純 Control 繪製 + Noto 字體，無 emoji。
 
 @onready var hp_bar: ProgressBar = %HpBar
 @onready var mp_bar: ProgressBar = %MpBar
@@ -8,9 +8,11 @@ extends Control
 @onready var fire_cd: Label = %FireCd
 @onready var result_panel: Panel = %ResultPanel
 @onready var result_label: Label = %ResultLabel
+@onready var new_record_label: Label = %NewRecordLabel
 
 var _player: PlayerController = null
 var _fonts: Font = null
+var _best_key := ""
 
 
 func _ready() -> void:
@@ -18,9 +20,18 @@ func _ready() -> void:
 	apply_font()
 	GameManager.player_hp_changed.connect(_on_hp)
 	GameManager.player_mana_changed.connect(_on_mana)
+	GameManager.monster_count_changed.connect(func(_a, _t): _update_quest())
+	GameManager.item_collected.connect(func(_n, _c): _update_quest())
 	GameManager.game_won.connect(func(): _show_result(true))
 	GameManager.game_lost.connect(func(): _show_result(false))
 	result_panel.visible = false
+	# Buttons 節點在 HUD.tscn 更新前可能被快取場景引用：防呆取得
+	var rbtns := result_panel.get_node_or_null("Buttons")
+	if rbtns != null:
+		rbtns.get_node("RetryBtn").pressed.connect(_on_retry)
+		rbtns.get_node("MenuBtn").pressed.connect(_on_menu)
+	else:
+		push_warning("HUD: ResultPanel/Buttons 缺失，結算按鈕未綁定")
 	_update_quest()
 
 
@@ -62,8 +73,12 @@ func _on_mana(mp: float, max_mp: float) -> void:
 
 
 func _update_quest() -> void:
+	var relics_left := get_tree().get_nodes_in_group("relic").size()
+	var relic_done := maxi(0, GameManager.RELICS_REQUIRED - relics_left)
 	quest_label.text = "任务：击败骷髅（剩 %d）｜拾取圣物 %d/%d" % [
-		GameManager.monsters_alive, GameManager.relics_collected, GameManager.RELICS_REQUIRED]
+		GameManager.monsters_alive,
+		mini(relic_done, GameManager.RELICS_REQUIRED),
+		GameManager.RELICS_REQUIRED]
 
 
 func _show_result(won: bool) -> void:
@@ -72,3 +87,28 @@ func _show_result(won: bool) -> void:
 	result_label.add_theme_color_override("font_color", Color(0.9, 0.75, 0.3) if won else Color(0.8, 0.25, 0.2))
 	if _fonts != null:
 		result_label.add_theme_font_override("font", _fonts)
+		for b in $Root/ResultPanel/Buttons.get_children():
+			(b as Button).add_theme_font_override("font", _fonts)
+	new_record_label.text = ""
+	if won:
+		var kills := maxi(0, GameManager.monsters_total - GameManager.monsters_alive)
+		_best_key = "best_%d_%d" % [GameManager.monsters_total, GameManager.RELICS_REQUIRED]
+		var best: int = int(ConfigStore.get_value(_best_key, 99999))
+		if kills < best:
+			ConfigStore.set_value(_best_key, kills)
+			new_record_label.text = "新纪录：用 %d 次击杀完成！" % kills
+		else:
+			new_record_label.text = "本次击杀 %d（纪录 %d）" % [kills, best]
+
+
+func _on_retry() -> void:
+	GameManager.set_paused(false)
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _on_menu() -> void:
+	GameManager.set_paused(false)
+	GameManager.state = GameManager.AppState.MENU
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")

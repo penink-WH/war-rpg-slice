@@ -43,6 +43,7 @@ func _spawn(ab: AbilityData, p: PlayerController) -> void:
 	proj.global_position = muzzle
 	var dir := -Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z).normalized()
 	proj.launch(dir, ab.damage, p, ab.hit_vfx)
+	Sfx.play_at(&"fireball_cast", muzzle, -2.0, 1.1)
 
 
 func exit() -> void:

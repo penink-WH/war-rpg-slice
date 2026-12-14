@@ -24,6 +24,8 @@ func _enter_hook() -> void:
 	# 所有判定一律用 friendly_player / hostile_monster 群組。
 	add_to_group("player")
 	add_to_group("friendly_player")
+	mouse_sensitivity = float(ConfigStore.get_value(
+		"mouse_sensitivity", Constants.MOUSE_SENSITIVITY_DEFAULT))
 	for ab in abilities:
 		cooldowns[ab.id] = 0.0
 	GameManager.player_hp_changed.emit(hp, _max_hp())

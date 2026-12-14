@@ -10,6 +10,8 @@ extends Node3D
 
 var _world: Node3D = null
 var _spawned := false
+var _skip_monsters := 0
+var _skip_relics := 0
 
 
 func _ready() -> void:
@@ -27,23 +29,32 @@ func spawn_all() -> void:
 	if pl != null:
 		player_pos = pl.global_position
 	var i := 0
-	for n in warriors:
-		var pos := _far_point(points, i, player_pos)
-		_spawn(warrior_scene, pos)
-		i += 1
-	for n in mages:
-		var pos := _far_point(points, i, player_pos)
-		_spawn(mage_scene, pos)
-		i += 1
-	# 遺物放場內隨機位置
-	for n in relics:
+	# 讀檔合併：跳過前 skip_monsters 隻（視為已擊殺）、只補剩下的聖物。
+	# register_monster 會把 total 重新累加，因此讀檔對帳要先歸零。
+	if _skip_monsters > 0 or _skip_relics > 0:
+		GameManager.monsters_total = 0
+		GameManager.monsters_alive = 0
+	var total_mons := warriors + mages
+	for k in range(_skip_monsters, total_mons):
+		var is_warrior := k < warriors
+		var pos := _far_point(points, k, player_pos)
+		_spawn(warrior_scene if is_warrior else mage_scene, pos)
+	for k in range(_skip_relics, relics):
 		if relic_scene == null:
 			break
 		var r := relic_scene.instantiate()
+		# 群組在進樹前設好（Godot 4.8 雷：運行動詞加群組不穩）
+		r.add_to_group("relic")
 		var ang := randf() * TAU
 		var d := randf_range(1.5, 4.0)
 		r.position = Vector3(cos(ang) * d, 0.6, sin(ang) * d)
 		get_parent().add_child(r)
+
+
+## 讀檔後由 Main.gd 在 spawn_all() 前設定：跳過已擊殺怪物與已拾取聖物的數量
+func set_skip_counts(skip_monsters: int, skip_relics: int) -> void:
+	_skip_monsters = clampi(skip_monsters, 0, warriors + mages)
+	_skip_relics = clampi(skip_relics, 0, relics)
 
 
 ## 從生成點挑離玩家最遠的候选（避免出生被圍毆）

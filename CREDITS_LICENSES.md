@@ -17,6 +17,13 @@
 |---|---|---|
 | Noto Sans TC（NotoSansTC.ttf） | Google Fonts – notofonts.github.io | SIL Open Font License 1.1（`assets/licenses/OFL_NOTO_SANS_TC.txt`） |
 
+## 音效／音樂（本專案原創，程序化合成）
+
+| 素材 | 來源 | 授權 |
+|---|---|---|
+| assets/audio/sfx/*.wav（sword_swing / fireball_cast / hit_impact / monster_die / pickup / dodge） | 本專案以 Python 程序化合成（無外部樣本） | CC0（本專案原創） |
+| assets/audio/bgm/battle_field.wav | 本專案以 Python 程序化合成（無外部樣本） | CC0（本專案原創） |
+
 ## 說明
 
 - 所有 CC0 素材可直接商用、修改、再散布，無需署名（本檔為自愿性致謝）。

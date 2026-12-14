@@ -65,6 +65,17 @@ func _add_model(parent: Node, path: String, pos: Vector3, rot_y := 0.0, scale_v 
 
 
 func _build_ground() -> void:
+	# 先鋪一整片底板（無縫 PlaneMesh）：選單背景等低角度鏡頭不會看到磚縫透光
+	var plate := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(24, 24)
+	var plate_mat := StandardMaterial3D.new()
+	plate_mat.albedo_color = Color(0.42, 0.36, 0.28)
+	plate_mat.roughness = 1.0
+	plate.material_override = plate_mat
+	plate.mesh = plane
+	plate.position = Vector3(0, 0.02, 0)
+	terrain_root.add_child(plate)
 	# 地磚 4x4 單位 × 0.25 = 1x1 公尺；鋪 22x22（世界 ±11）
 	for x in range(-9, 10):
 		for z in range(-9, 10):

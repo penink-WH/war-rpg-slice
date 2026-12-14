@@ -33,3 +33,13 @@
 - **地面補洞**：小草磚（實測 2×2）改四分格補鋪，消除大磚間黑洞。
 - `ScreenshotMode` 改為直接擺相機（繞玩家三方位俯視），截圖穩定呈現角色＋場景構圖。
 - **驗證鏈全過**：parse → smoke PASS（622 tiles / 89 props / 6 monsters / 3 relics）→ macOS export 76MB → 三張截圖親眼看圖：騎士鎧甲/劍/盾貼圖正常、斷牆/柱子/旗幟/松樹/圣物盾浮空、HUD 中文正常、無全黑或貼圖遺失。
+
+## iter-2：存檔/讀檔、暫停與主選單、SFX/BGM、設定持久化（2026-12-14）
+- 詳見 `logs/iteration-2.md`。驗證鏈全過：parse 乾淨 → `save_test` PASS（存檔→讀檔 roundtrip：怪物 6→4、聖物 3→2、HP 還原 55）→ smoke PASS → macOS export 76MB → 截圖看圖（主選單真實場景背景＋騎士、遊戲內戰鬥畫面、HUD 中文正常）。
+- 新模組：SaveSystem（JSON）、ConfigStore（settings.cfg）、Sfx（程序化 wav 門面）、PauseMenu、MainMenu（SubViewport 真實場景背景）、HUD 結算按鈕。
+- 關鍵雷（必讀）：`--script` 模式 autoload 不在全域名；讀檔旗標掛 GameManager meta（SceneTree/root meta 跨模式不是同一物件）；tscn 子節點必須排在父節點之後；ScreenshotMode 不可在 `_ready` 中途切場景。
+
+### 下輪待辦
+- 主選單遠景地平線黑帶（底板外）→ 遠霧或擴大底板。
+- BGM 循環點改依 sample 精算。
+- 設定選單 UI（音量/靈敏度滑條）目前只有持久化，無調整介面。

@@ -1,21 +1,70 @@
 extends Node
-## 主場景編排：開局生成世界內容、綁定勝負結算
+## 主場景編排：開局生成世界內容（或套用讀檔進度）、綁定勝負結算
+## 讀檔旗標掛在 autoload GameManager 的 meta 上（不用 SceneTree/root meta：
+## --script 模式下兩者不是同一物件，跨模式行為不一致）
 
 @onready var spawn_system: Node = $SpawnSystem
 @onready var player: Node3D = $Player
 
 
+const LOAD_FLAG := "load_pending"
+
+
 func _ready() -> void:
 	GameManager.start_game()
+	# 讀檔旗標：選單「繼續遊戲」設定，只消費一次
+	var load_pending := false
+	if GameManager.has_meta(LOAD_FLAG):
+		load_pending = bool(GameManager.get_meta(LOAD_FLAG))
+		GameManager.remove_meta(LOAD_FLAG)
 	# 等兩幀：第一幀讓 World._ready 完成拼場與出生點，第二幀讓 ModelHost 掛好模型
 	await get_tree().process_frame
 	await get_tree().process_frame
+	var data: Variant = null
+	if load_pending:
+		data = SaveSystem.load_game()
+		if data == null:
+			load_pending = false
+	if load_pending:
+		var killed := int(data.get("monsters_killed", 0))
+		var taken := int(data.get("relics_collected", 0))
+		# 順序重要：set_skip_counts 要在 spawn_all 前；apply_loaded_progress
+		# 要在 spawn_all 後（SpawnSystem 會把 total 歸零重新累加）
+		spawn_system.set_skip_counts(killed, taken)
+		player.restore_vitals(
+			float(data.get("player_hp", 120.0)), float(data.get("player_mana", 80.0)))
 	spawn_system.spawn_all()
+	if load_pending:
+		GameManager.apply_loaded_progress(
+			int(data.get("monsters_total", 0)),
+			int(data.get("monsters_killed", 0)),
+			int(data.get("relics_collected", 0)))
 	GameManager.game_won.connect(_on_won)
 	GameManager.game_lost.connect(_on_lost)
+	ConfigStore.apply_audio()
+	_start_bgm()
 	# 掉出世界外視為死亡（例如地圖破洞）
 	get_tree().create_timer(0.5).timeout.connect(_check_fall)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## 背景音樂：進 Main 時播一次，跨場景切回由 autoload 管（此處簡化：Main 內循環）
+func _start_bgm() -> void:
+	if get_node_or_null("Bgm") != null:
+		return
+	if not ResourceLoader.exists("res://assets/audio/bgm/battle_field.wav"):
+		return
+	var p := AudioStreamPlayer.new()
+	p.name = "Bgm"
+	p.stream = load("res://assets/audio/bgm/battle_field.wav")
+	if p.stream is AudioStreamWAV:
+		p.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		p.stream.loop_begin = 0
+		p.stream.loop_end = p.stream.data.size() / 2
+	p.volume_db = -14.0
+	p.bus = "Master"
+	add_child(p)
+	p.play()
 
 
 func _check_fall() -> void:
@@ -35,12 +84,8 @@ func _on_lost() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
-		if GameManager.state == GameManager.AppState.PLAYING:
-			GameManager.set_paused(true)
-		elif GameManager.state == GameManager.AppState.PAUSED:
-			GameManager.set_paused(false)
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R:
+	# Esc 開/關暫停由 PauseMenu 自己處理；這裡只管結算後重開
+	if event is InputEventKey and event.pressed and event.physical_keycode == KEY_R:
 		if GameManager.state == GameManager.AppState.WON or GameManager.state == GameManager.AppState.LOST:
 			get_tree().paused = false
 			get_tree().reload_current_scene()
