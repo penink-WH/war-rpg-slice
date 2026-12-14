@@ -1,0 +1,46 @@
+extends State
+## 近戰斬擊：動畫 hit_delay 後開啟扇形判定，命中播 VFX
+
+var _timer := 0.0
+var _hit_done := false
+var _duration := 0.8
+
+
+func enter(_event: Variant = null) -> void:
+	_timer = 0.0
+	_hit_done = false
+	var p := char as PlayerController
+	var ab := p.pending_ability
+	if ab != null:
+		char.play_state(&"Attack")
+		if ab.anim_name != &"" and p.anim != null and p.anim.has_animation(ab.anim_name):
+			p.anim.play(ab.anim_name, -0.1, Animation.LOOP_NONE)
+			_duration = p.anim.get_animation(ab.anim_name).length
+	else:
+		char.play_state(&"Attack")
+		_duration = 0.8
+
+
+func update(delta: float) -> void:
+	_timer += delta
+	var p := char as PlayerController
+	var ab: AbilityData = p.pending_ability
+	if ab != null and not _hit_done and _timer >= ab.hit_delay:
+		_hit_done = true
+		_sweep(ab)
+	if _timer >= _duration:
+		machine.transition(&"Move")
+
+
+func _sweep(ab: AbilityData) -> void:
+	var p := char as PlayerController
+	var dmg := ab.damage * (p.stats.attack_damage_mult if p.stats else 1.0)
+	var hits := CombatSystem.melee_sweep(
+		char.get_tree(), p, -Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z),
+		ab.range_m, cos(deg_to_rad(70.0)), CombatSystem.FACTION_MONSTER, dmg)
+	if not hits.is_empty():
+		FxHelper.spawn_hit_spark(char.get_tree(), (hits[0] as Node3D).global_position)
+
+
+func exit() -> void:
+	(char as PlayerController).pending_ability = null

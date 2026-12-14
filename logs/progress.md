@@ -1,0 +1,35 @@
+# 進度日誌
+
+## iter-1（2026-12-14）：可運行的垂直切片骨架
+
+### 完成項目
+- **素材管線**：KayKit Adventurers / Skeletons / Dungeon Remastered ＋ Kenney Fantasy Town（全 CC0）匯入 `assets/`，`--headless --import` 全過。授權記錄於 `CREDITS_LICENSES.md`。
+- **架構**：依 MISSION.md 分層——`scenes/`（組裝）／`scripts/`（行為）／`resources/`（數值 .tres）。動作由 `StateMachine`＋`State` 驅動（Idle/Move/Run/Attack/Cast/Dodge/Hit/Die）。
+- **動畫**：`ModelHost` 將 glb 掛進 ModelRoot 並 deferred 注入內建 AnimationPlayer；角色側 `play_state()` 直接播放片段，不用 AnimationTree。
+- **戰鬥**：`CombatSystem.melee_sweep()` 集中扇形命中判定；`Hurtbox` 只做受擊訊號；玩家近战（左鍵 Slash）＋火球（E Fireball）投射物。
+- **AI**：`MonsterAI`（戰士追擊近战／法師遠程火球）狀態機，`SpawnSystem` 於拱門生成點分批生成。
+- **世界**：`WorldBuilder` 程序化拼裝——44×44 泥地（單一 giant StaticBody 碰撞）、半徑 9 圓形競技場（半高斷牆＋柱＋拱門，全實模型）、外圈廢墟牆圈、樹石火把旗幟道具。
+- **修復（重點）**：玩家在第 1 物理幀被清除的 bug。根因：Godot 4.8 中運行動詞修改 `@export StringName faction`／`remove_from_group` 會扭曲群組歸屬，玩家被寫進怪物群組後遭清場誤殺。修法：faction 一律在 .tscn 進樹前設好、群組「只加不減」、怪物群組改名 `hostile_monster`、清場走 `clear_world_entities()`。
+- **世界修正**：KayKit dungeon 牆實測高 8 單位（非直覺的 4），全高牆會遮死第三人稱相機——競技場改用半高牆（碰撞高 4）、外圈牆推至半徑 19、大型遺跡全部移出玩家活動圈。
+- **測試**：`tests/smoke_test.gd`（SceneTree）——player 存活、terrain≥50、props≥20、monsters≥5、relics≥3 → **SMOKE PASS**（185 tiles / 62 props / 6 monsters / 3 relics）。
+- **匯出**：`export_presets.cfg`（macOS universal）→ `build/macos/WarRPG.zip`（75MB）成功。
+- **視覺驗證**：`ScreenshotMode` autoload（`--shots-dir` 觸發，正式版無影響）多角度截圖 → 視覺模型確認：騎士＋帶角骷髏、石牆、旗幟、火把、木桶可見，視野開闊無遮擋，HUD 中文正常（击败骷髅／拾取圣物／斩击／火球），無全黑／貼圖遺失／懸空埋地。
+
+### 已知限制 / 下輪待辦
+- 音效、胜负結算畫面、存檔選單未做。
+- 截圖中「橙色光暈」為火把 OmniLight 與火球特效，屬預期效果。
+- 怪物彼此重疊生成（同點出生未分散）——下輪在 SpawnSystem 加最小間距。
+
+### iter-1 收尾補修（同日）
+- **實戰命中迴圈驗證 PASS**（headless 模擬）：`melee_sweep` 一次命中 6 隻、扣血正確（60→35）。
+- **修復 `current_scene == null` 崩潰**：非正規入樹（SceneTree script）時 `current_scene` 為 null，`FxHelper`/`Projectile`/`MonsterAI`/`PlayerCastState`/`RelicPickup` 的 `current_scene.add_child()` 全炸。修法：null 檢查＋`FxHelper` 退回掛 root 待 `tree_entered` 搬移。
+- **smoke 重跑 PASS**（188 tiles / 86 props / 6 monsters / 3 relics）；macOS 重新匯出 `build/macos/WarRPG.zip` 76MB。
+
+### iter-1b：世界尺度重建（視覺驗收發現「模型變巨物」）
+- **根因**：KayKit Dungeon 資產為 4 公尺制（牆 4×4、Knight 3.19 高），與 1.7m 角色直接混用 → 牆比相機還高、樹木像白尖塔插天。用 SceneTree 腳本量出全部資產實測包圍盒後統一 **0.25 縮放**（1 單位 = 1 公尺）。
+- **世界重建**：地磚 1m 鋪 18×18、競技場半徑 6、外圈牆半徑 8（2m 高）、世界 ±9 無形圍牆；角色 Knight scale 0.55、Skeleton 0.8（皆約 1.7m）；碰撞體全部依實測尺寸重設。
+- **生成邏輯**：怪物生成點改設在北門與外圈城門（避開玩家出生的南門）＋最小間距 1.2m 分散（原本全擠同一點互相穿模）；AI 數值縮放（sight 8、attack 1.4、法師保持距離 5、melee_reach 1.5、fireball 射程 12）。
+- **相機與道具**：距離 6.5→3.4、注視點 1.5→0.95；火把 2.2→1.6 倍、旗幟→0.55、圣物→0.5（原本全比人高）。
+- **地面補洞**：小草磚（實測 2×2）改四分格補鋪，消除大磚間黑洞。
+- `ScreenshotMode` 改為直接擺相機（繞玩家三方位俯視），截圖穩定呈現角色＋場景構圖。
+- **驗證鏈全過**：parse → smoke PASS（622 tiles / 89 props / 6 monsters / 3 relics）→ macOS export 76MB → 三張截圖親眼看圖：騎士鎧甲/劍/盾貼圖正常、斷牆/柱子/旗幟/松樹/圣物盾浮空、HUD 中文正常、無全黑或貼圖遺失。

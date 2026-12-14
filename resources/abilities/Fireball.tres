@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/Ability.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/fx/Fireball.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/fx/HitSpark.tscn" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = &"fireball"
+display_name = "Fireball"
+attack_type = &"projectile"
+damage = 30.0
+mana_cost = 15.0
+cooldown = 2.5
+range_m = 12.0
+hit_delay = 0.45
+hit_window = 0.2
+anim_name = &"Spellcast_Shoot"
+projectile_scene = ExtResource("2")
+hit_vfx = ExtResource("3")

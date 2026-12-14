@@ -1,0 +1,154 @@
+class_name CharacterBase
+extends CharacterBody3D
+## 角色基類：血量/魔力/動畫/受擊。動畫直接用 glb 內建 AnimationPlayer，
+## 狀態機（StateMachine 子節點）驅動播放哪一段。
+
+signal hp_changed(hp: float, max_hp: float)
+signal mana_changed(mana: float, max_mana: float)
+signal died
+signal anim_finished
+
+@export var stats: CharacterStats:
+	set(v):
+		stats = v
+		if stats != null:
+			max_mana = stats.max_mana
+@export var faction: StringName = &"monster"
+
+var hp := 100.0
+var mana := 50.0
+var max_mana := 0.0
+var gravity := 18.0
+
+## 狀態名 -> 模型動畫片段（場景可覆寫）
+@export var anim_map: Dictionary = {
+	&"Idle": &"Idle",
+	&"Move": &"Walking_A",
+	&"Run": &"Running_A",
+	&"Attack": &"1H_Melee_Attack_Slice_Diagonal",
+	&"Cast": &"Spellcast_Shoot",
+	&"Hit": &"Hit_A",
+	&"Die": &"Death_A",
+	&"Dodge": &"Dodge_Forward",
+}
+
+var anim: AnimationPlayer = null
+var model_root: Node3D = null
+var hurtbox: Hurtbox = null
+var machine: StateMachine = null
+
+
+func _ready() -> void:
+	if stats != null:
+		hp = stats.max_hp
+		mana = stats.max_mana
+	gravity = Constants.GRAVITY
+	machine = get_node_or_null("StateMachine")
+	model_root = get_node_or_null("ModelRoot")
+	hurtbox = get_node_or_null("Hurtbox")
+	if model_root != null:
+		for c in model_root.get_children():
+			if c is AnimationPlayer:
+				anim = c
+				break
+	if anim != null:
+		anim.animation_finished.connect(_on_anim_finished)
+	if hurtbox != null:
+		var grp := "hurtbox_player" if faction == CombatSystem.FACTION_PLAYER else "hurtbox_monster"
+		hurtbox.add_to_group(grp)
+		hurtbox.owner_char = self
+		hurtbox.damaged.connect(_on_damaged)
+	if machine != null:
+		machine.setup(self)
+	add_to_group("character")
+	# 群組以 faction 為準。注意 Godot 4.8 bug：remove_from_group(name) 對
+	# @export StringName 屬性值等於 name 的節點，會把該群組歸屬「改名」而非移除
+	# （實測：怪物 remove_from_group(&"monster") 反而被加進 "player"）。
+	# 因此採「只加不減」：每個角色只 add 自己 faction 的群組，
+	# 且 faction 一律在進樹前設好（.tscn 或生成時），_ready 之後不再改。
+	if faction == CombatSystem.FACTION_MONSTER:
+		add_to_group("hostile_monster")
+	else:
+		add_to_group("friendly_" + String(faction))
+	_enter_hook()
+
+
+## 子類在狀態機 setup 前的额外初始化（camera、訊號等）
+func _enter_hook() -> void:
+	pass
+
+
+
+func _physics_process(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	else:
+		velocity.y = 0.0
+	if machine != null:
+		machine.update(delta)
+	move_and_slide()
+
+
+func face_direction(dir: Vector3, delta: float, speed_mult := 10.0) -> void:
+	dir = Vector3(dir.x, 0, dir.z)
+	if dir.length_squared() < 0.001:
+		return
+	var target := atan2(dir.x, dir.z)
+	rotation.y = lerp_angle(rotation.y, target, minf(1.0, speed_mult * delta))
+
+
+## 播一段狀態動畫。loop=true 循環（Idle/Move），false 播一次（Attack/Hit/Die）
+func play_state(state_name: StringName, loop := false) -> void:
+	if anim == null:
+		return
+	var clip: StringName = anim_map.get(state_name, &"")
+	if clip == &"" or not anim.has_animation(clip):
+		return
+	if loop:
+		anim.play(clip, -0.1, Animation.LOOP_LINEAR)
+	else:
+		anim.play(clip, -0.1, Animation.LOOP_NONE)
+
+
+func _on_anim_finished(_name: String) -> void:
+	anim_finished.emit()
+
+
+func _max_hp() -> float:
+	return stats.max_hp if stats else hp
+
+
+func _max_mana() -> float:
+	return max_mana if max_mana > 0.0 else mana
+
+
+func take_damage(amount: float, from_node: Node3D) -> void:
+	if hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	hp_changed.emit(hp, _max_hp())
+	if machine == null:
+		return
+	if hp <= 0.0:
+		machine.transition(&"Die", from_node)
+	else:
+		machine.transition(&"Hit", from_node)
+
+
+func _on_damaged(amount: float, from_node: Node3D) -> void:
+	take_damage(amount, from_node)
+
+
+func spend_mana(cost: float) -> bool:
+	if mana < cost:
+		return false
+	mana -= cost
+	mana_changed.emit(mana, _max_mana())
+	return true
+
+
+func regen_mana(amount: float, delta: float) -> void:
+	if mana >= _max_mana():
+		return
+	mana = minf(_max_mana(), mana + amount * delta)
+	mana_changed.emit(mana, _max_mana())

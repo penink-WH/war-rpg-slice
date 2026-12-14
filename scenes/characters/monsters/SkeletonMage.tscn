@@ -1,0 +1,61 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/MonsterAI.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/combat/Hurtbox.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/characters/StateMachine.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/ai/MonsterStates.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/ai/MonsterHitState.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/ai/MonsterDieState.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/ai/MonsterModelHost.gd" id="7"]
+[ext_resource type="Resource" path="res://resources/monsters/SkeletonMage.tres" id="8"]
+[ext_resource type="PackedScene" path="res://scenes/fx/Fireball.tscn" id="9"]
+
+[sub_resource type="CapsuleShape3D" id="cap"]
+radius = 0.4
+height = 1.7
+
+[sub_resource type="CapsuleShape3D" id="hurtcap"]
+radius = 0.5
+height = 1.8
+
+[node name="SkeletonMage" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 3
+projectile_damage = 12.0
+cast_range = 14.0
+script = ExtResource("1")
+stats = ExtResource("8")
+faction = &"monster"
+projectile_scene = ExtResource("9")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+shape = SubResource("cap")
+
+[node name="ModelRoot" type="Node3D" parent="."]
+script = ExtResource("7")
+scale = Vector3(0.8, 0.8, 0.8)
+model_path = "res://assets/models/monsters/Skeleton_Mage.glb"
+
+[node name="Hurtbox" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 0
+script = ExtResource("2")
+
+[node name="Shape" type="CollisionShape3D" parent="Hurtbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("hurtcap")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("3")
+initial = &"Main"
+
+[node name="Main" type="Node" parent="StateMachine"]
+script = ExtResource("4")
+kind = 1
+
+[node name="Hit" type="Node" parent="StateMachine"]
+script = ExtResource("5")
+
+[node name="Die" type="Node" parent="StateMachine"]
+script = ExtResource("6")

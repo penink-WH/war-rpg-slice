@@ -1,0 +1,15 @@
+# Godot 4 專屬
+.godot/
+*.tmp
+
+# 建置產出
+build/
+
+# 截圖（測試產物，不入版控）
+shots/
+
+# 除錯臨時檔
+tests/dbg*
+
+# macOS
+.DS_Store

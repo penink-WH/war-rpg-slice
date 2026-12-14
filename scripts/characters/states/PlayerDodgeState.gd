@@ -1,0 +1,37 @@
+extends State
+## 閃避翻滚：向輸入方向位移，期間無敵
+
+var _timer := 0.0
+var _duration := 0.6
+var _impulse := Vector3.ZERO
+const DIST := 3.2
+
+
+func enter(event: Variant = null) -> void:
+	_timer = 0.0
+	var p := char as PlayerController
+	var dir := p.input_dir
+	if dir.length_squared() < 0.01:
+		var back := -Vector3(p.global_transform.basis.z)
+		dir = Vector3(back.x, 0, back.z)
+	dir = Vector3(dir.x, 0, dir.z).normalized()
+	_impulse = dir * (DIST / _duration)
+	p.face_direction(dir, 0.1, 30.0)
+	if p.hurtbox != null:
+		p.hurtbox.set_invincible(true)
+	char.play_state(&"Dodge")
+
+
+func update(delta: float) -> void:
+	_timer += delta
+	var p := char as PlayerController
+	p.velocity.x = _impulse.x
+	p.velocity.z = _impulse.z
+	if _timer >= _duration:
+		machine.transition(&"Move")
+
+
+func exit() -> void:
+	var p := char as PlayerController
+	if p.hurtbox != null:
+		p.hurtbox.set_invincible(false)

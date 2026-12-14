@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/Ability.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/fx/HitSpark.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"slash"
+display_name = "Slash"
+attack_type = &"melee"
+damage = 18.0
+mana_cost = 0.0
+cooldown = 0.9
+range_m = 2.6
+hit_delay = 0.35
+hit_window = 0.2
+anim_name = &"1H_Melee_Attack_Slice_Diagonal"
+hit_vfx = ExtResource("2")

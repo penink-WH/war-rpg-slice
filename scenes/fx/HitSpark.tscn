@@ -1,0 +1,41 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/fx/spark.png" id="1"]
+[ext_resource type="Script" path="res://scripts/fx/OneShotFx.gd" id="2"]
+
+[sub_resource type="ParticleProcessMaterial" id="ppm"]
+lifetime_randomness = 0.3
+direction = Vector3(0, 1, 0)
+spread = 180.0
+initial_velocity_min = 2.5
+initial_velocity_max = 5.5
+gravity = Vector3(0, -9.8, 0)
+scale_min = 0.06
+scale_max = 0.16
+texture = ExtResource("1")
+
+[sub_resource type="QuadMesh" id="qm"]
+size = Vector2(0.12, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="sm"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+albedo_texture = ExtResource("1")
+emission_enabled = true
+emission = Color(1, 0.7, 0.3, 1)
+emission_energy_multiplier = 2.0
+billboard_mode = 3
+
+[node name="HitSpark" type="Node3D"]
+script = ExtResource("2")
+
+[node name="P" type="GPUParticles3D" parent="."]
+emitting = false
+amount = 18
+lifetime = 0.5
+one_shot = true
+explosiveness = 0.9
+process_material = SubResource("ppm")
+draw_pass_1 = SubResource("qm")
+local_coords = true

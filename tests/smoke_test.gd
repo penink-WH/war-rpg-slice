@@ -1,0 +1,45 @@
+extends SceneTree
+## 無頭 smoke test：跑 Main 場景 N 幀，檢查關鍵節點
+
+var _frames := 0
+var _main: Node = null
+var _done := false
+
+
+func _initialize() -> void:
+	var ps: PackedScene = load("res://scenes/main/Main.tscn")
+	if ps == null:
+		print("SMOKE FAIL: cannot load Main.tscn")
+		quit(1)
+		return
+	_main = ps.instantiate()
+	root.add_child(_main)
+
+
+func _process(_delta: float) -> bool:
+	_frames += 1
+	if _frames == 40 and not _done:
+		_done = true
+		var player := _main.get_node_or_null("Player")
+		var world := _main.get_node_or_null("World")
+		var terrain := world.get_node_or_null("Terrain") if world else null
+		var terrain_count := terrain.get_child_count() if terrain else 0
+		var props := world.get_node_or_null("Props") if world else null
+		var props_count := props.get_child_count() if props else 0
+		var monsters := get_nodes_in_group("hostile_monster").size()
+		var relics := 0
+		for n in _main.get_children():
+			if n.get_script() != null and str(n.get_script().resource_path).ends_with("RelicPickup.gd"):
+				relics += 1
+		print("SMOKE player=", player != null,
+			" terrain_tiles=", terrain_count,
+			" props=", props_count,
+			" monsters=", monsters,
+			" relics=", relics)
+		if player == null or terrain_count < 50 or props_count < 20 or monsters < 5 or relics < 3:
+			print("SMOKE FAIL")
+			quit(1)
+		else:
+			print("SMOKE PASS")
+			quit(0)
+	return false

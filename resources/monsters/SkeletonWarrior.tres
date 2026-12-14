@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CharacterStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/CharacterStats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+max_hp = 60.0
+max_mana = 0.0
+move_speed = 3.2
+run_speed = 5.2
+attack_damage_mult = 1.0
+xp_reward = 20
