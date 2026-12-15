@@ -200,3 +200,8 @@
 
 ### 下輪待辦（iter-20）
 - （待規劃：怪物生成平衡、HUD 資訊打磨、音效混音，或整体 polish 巡視）
+
+## iter-20：受擊與出招音效補全＋結算倒數改真實秒計時（2026-12-15）
+- 詳見 `logs/iteration-20.md`。驗證鏈全過：import 0 錯 → **14 測全 PASS**（含 death/win/won_boundary 在新計時下重跑，death_test 等待閘 200→2000 幀配合真實秒 4 秒）→ 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR → 怒吼環截圖 PIL 增強後確認環＋內焰清晰 → macOS export 0 error。
+- 新增：PlayerHitState 受擊音效（sword_hit 3D＋隨機 pitch）；小怪出招呼嘯（sword_whoosh -10dB、pitch 0.85-1.0 作聽覺預警）；BOSS 旋擊呼嘯（-6dB、pitch 0.7-0.8 低沉辨識）。修復：GameManager 結算倒數與 HUD 倒數鏡像從 delta 改真實秒（Time.get_ticks_usec）——致命一擊的頓幀把 time_scale 壓到 0.2 時，delta 計時會把 4 秒倒數拖成 20 秒、畫面卡住。
+- 關鍵雷（必讀）：**任何「玩家等待類」計時（結算倒數等）不能用 delta——Engine.time_scale 一被慢動作/頓幀壓低就全歪，一律 Time.get_ticks_usec 真實秒**；測試若原本靠 time_scale=60 加速這種倒數，改真實秒後必須改等真實時間（headless 無 vsync 約 125 幀/秒，4 秒 ≈ 500 幀，閘門要放大）。

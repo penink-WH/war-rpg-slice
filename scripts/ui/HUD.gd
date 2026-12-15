@@ -59,6 +59,14 @@ func apply_font() -> void:
 		(n as Button).add_theme_font_override("font", _fonts)
 
 
+## 結算倒數的真實秒計時：HUD 是 PROCESS_MODE_ALWAYS，結算瞬間若撞上
+## 致命一擊的頓幀（Engine.time_scale 壓到 0.2），delta 跟着慢，
+## 「N 秒後返回」會卡住不減（iter-19 實測）。用真實秒（ticks_usec）
+## 計時，完全不受 time_scale／暫停影響；換場仍以 GameManager 的
+## ALWAYS 倒數為準，這裡只是視覺鏡像。
+var _countdown_last_usec := 0
+
+
 func _process(_delta: float) -> void:
 	# 只加不換：已綁定的玩家有效就永遠不换（換場時新玩家可能比舊玩家
 	# 早一幀進群組，「第一個」不是可靠依據）
@@ -75,7 +83,13 @@ func _process(_delta: float) -> void:
 	_update_boss_bar()
 	# 結算倒數提示（GameManager 結算倒數的視覺鏡像，換場以 GameManager 訊號為準）
 	if _menu_countdown >= 0.0 and result_panel.visible:
-		_menu_countdown -= _delta
+		# 真實秒計時（見 _countdown_last_usec 註解）：致命一擊的頓幀
+		# 會把 delta 壓到 0.2×，用 delta 遞減會讓倒數畫面卡住（iter-19）
+		var now_usec := Time.get_ticks_usec()
+		var real := float(now_usec - _countdown_last_usec) / 1_000_000.0
+		_countdown_last_usec = now_usec
+		# 防呆：換場/暫停造成的異常跳動（>1s）按 1 幀上限扣，避免瞬間歸零
+		_menu_countdown -= minf(real, 1.0)
 		countdown_label.text = "%d 秒後返回主選單" % int(ceilf(maxf(0.0, _menu_countdown)))
 
 
@@ -158,12 +172,12 @@ func _show_result(won: bool) -> void:
 
 ## 結算倒數提示＋自動回選單：勝（game_won）敗（game_lost）都由 GameManager
 ## 設 DEFEAT_MENU_DELAY 倒數（_process ALWAYS 活著跑完結算暫停）。
-## 用幀累加而不是 delta：Engine.time_scale／暫停都不影響計數節奏。
 var _menu_countdown := -1.0
 
 
 func _show_countdown() -> void:
 	_menu_countdown = Constants.DEFEAT_MENU_DELAY
+	_countdown_last_usec = Time.get_ticks_usec()
 	countdown_label.text = ""
 
 

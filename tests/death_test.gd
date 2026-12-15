@@ -74,19 +74,17 @@ func _process(_delta: float) -> void:
 			if player == null:
 				player = pl
 			player.take_damage(9999.0, null)
-			# ★ 把 HitStop 正在壓的頓幀立刻清掉：致命一擊同幀觸發它
-			# （0.15×），engine 生效值有下限 clamp（≈0.32），而 HitStop
-			# （ALWAYS）會在慢動作窗口內把外部值「還原」成 1.0——倒數
-			# 就再也快不起來。先清 _remain 讓它放手，再設 60 加速。
+			# ★ 致命一擊同幀觸發 HitStop（0.15×）。結算倒數在 iter-20
+			# 改成真實秒計時（不受 time_scale 影響），所以不需要、也不該
+			# 动引擎全局時間：清掉 HitStop 正在壓的窗口讓 time_scale 立刻
+			# 回 1.0，後續引擎幀以正常速度推進，測試的幀計數才有意義
+			# （headless 無 vsync 下約 125 幀/秒，4 秒倒數 ≈ 500 幀，
+			#  phase 3 的 2000 幀上限很寬裕）。
 			var hs := get_node_or_null("/root/HitStop")
 			if hs != null:
 				hs.set("_remain", 0.0)
 				hs.set("_target_scale", 1.0)
-			# 死亡後才放大時間：結算倒數（4 秒）快速走完；開局的
-			# 0.05~0.1s 級計時鏈已在正常步進下跑完。
-			# Engine.time_scale（實測 4.8 headless 唯一可靠的加速開關；
-			# Window.process_delta 設了讀回來是 null，不可用）
-			Engine.time_scale = 60.0
+			Engine.time_scale = 1.0
 		1:
 			if _frames < 44:
 				return
@@ -136,7 +134,9 @@ func _process(_delta: float) -> void:
 			var at_menu := cur != null and is_instance_valid(cur) \
 				and String(cur.get_scene_file_path()) == "res://scenes/ui/MainMenu.tscn"
 			if not at_menu:
-				if _frames > 200:
+				# 結算倒數是真實秒 4 秒（iter-20 起不隨 time_scale 加速）；
+				# headless 無 vsync 約 125 幀/秒 → 上限 2000 幀 ≈ 16 秒
+				if _frames > 2000:
 					_fail("timeout waiting auto-menu (scene=%s)"
 						% (cur.name if cur != null and is_instance_valid(cur) else "null"))
 					_done()

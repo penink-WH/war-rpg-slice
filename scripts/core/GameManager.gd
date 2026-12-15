@@ -103,6 +103,7 @@ func on_player_died() -> void:
 	if state == AppState.PLAYING:
 		state = AppState.LOST
 		_defeat_timer = Constants.DEFEAT_MENU_DELAY
+		_defeat_last_usec = Time.get_ticks_usec()
 		player_died.emit()
 		game_lost.emit()
 
@@ -114,6 +115,7 @@ func on_player_won() -> void:
 	if state == AppState.PLAYING:
 		state = AppState.WON
 		_defeat_timer = Constants.DEFEAT_MENU_DELAY
+		_defeat_last_usec = Time.get_ticks_usec()
 		game_won.emit()
 
 
@@ -125,7 +127,12 @@ func check_victory_now() -> void:
 
 ## 結算倒數回主選單（掛 autoload 的 _process：process_mode=ALWAYS，
 ## 結算暫停場景樹時倒數照走；計時器綁場景節點會在換場時靜默消失）
-func _process(delta: float) -> void:
+## 用真實秒（ticks_usec）而不是 delta：結算瞬間常撞上致命一擊的頓幀
+## （Engine.time_scale 壓到 0.2），delta 計時會把 4 秒倒數拖成 20 秒。
+var _defeat_last_usec := 0
+
+
+func _process(_delta: float) -> void:
 	# 結算/換場（_on_retry / _on_menu / _on_defeat_timeout）第一步都把 state
 	# 切離結算態，這裡同步取消待觸發的倒數——否則 4 秒計時器會在玩家已經
 	# 「重新開始」或「回到選單」後再發作，把新戰役踢回主選單
@@ -134,7 +141,11 @@ func _process(delta: float) -> void:
 		return
 	if _defeat_timer < 0.0:
 		return
-	_defeat_timer -= delta
+	var now_usec := Time.get_ticks_usec()
+	var real := float(now_usec - _defeat_last_usec) / 1_000_000.0
+	_defeat_last_usec = now_usec
+	# 时钟跳動（系統時間被改）不出現負扣；單幀最多扣 1 秒
+	_defeat_timer -= clampf(real, 0.0, 1.0)
 	if _defeat_timer <= 0.0:
 		_defeat_timer = -1.0
 		defeat_timeout.emit()

@@ -9,6 +9,10 @@ func enter(_event: Variant = null) -> void:
 	char.velocity.x = 0.0
 	char.velocity.z = 0.0
 	char.play_state(&"Hit")
+	# 受擊音效：用 Hit 狀態當單一入口， melee sweep 與投射物共用一條路。
+	# 3D 定位＋隨機 pitch（0.9-1.1）避免連續受擊聽起來像同一個樣本重複。
+	Sfx.play_at(&"sword_hit", char.global_position, -8.0,
+			randf_range(0.9, 1.1))
 
 
 func update(delta: float) -> void:

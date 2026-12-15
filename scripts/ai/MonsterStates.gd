@@ -190,6 +190,10 @@ func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
 			if m.has_method("play_state_named"):
 				m.call("play_state_named", boss_attack_anim)
 			m.play_state(&"Attack")
+			# BOSS 旋擊呼嘯：比小怪重（-6dB）、pitch 更低沉（0.7-0.8），
+			# 聽聲音就能分辨「大範圍旋擊來了」
+			Sfx.play_at(&"sword_whoosh", m.global_position, -6.0,
+					randf_range(0.7, 0.8))
 			m.schedule_melee_sweep(0.7, m.melee_damage(), 3.0, PI)
 			# 動畫時長兜底：即使 animation_finished 沒到，也按時間解鎖
 			_atk_timer = boss_attack_cooldown + 2.4
@@ -329,6 +333,10 @@ func _chase_melee(m: MonsterAI, target: Node3D, delta: float) -> void:
 		if _atk_timer <= 0.0:
 			_atk_timer = attack_cooldown
 			m.play_state(&"Attack")
+			# 揮擊呼嘯：怪出招有聲音預警，玩家能聽聲反應（閃避窗口）。
+			# 3D 定位、比玩家揮劍輕（-10dB）、隨機 pitch 去機械感
+			Sfx.play_at(&"sword_whoosh", m.global_position, -10.0,
+					randf_range(0.85, 1.0))
 			m.schedule_melee_sweep(attack_cooldown * 0.45, m.melee_damage())
 
 
