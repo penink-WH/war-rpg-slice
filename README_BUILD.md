@@ -47,6 +47,7 @@ godot --headless --path . --script tests/audio_test.gd      # 音訊 bus/設定�
 godot --headless --path . --script tests/bgm_loop_test.gd   # BGM 循環點（132300 sample）
 godot --headless --path . --script tests/ability_test.gd    # 三招式資料驅動閉環
 godot --headless --path . --script tests/econ_probe.gd      # 魔力經濟（回魔收斂＋DPM 曲線）
+godot --headless --path . --script tests/ft_probe.gd        # 傷害飄字（釘錨／配色／疊字）
 ```
 注意：`--check-only` 在本專案會掛住不退出（Godot 4.8 實測），改跑
 `godot --headless --path . --quit-after 300` 做全專案腳本載入檢查。

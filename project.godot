@@ -18,6 +18,7 @@ ScreenshotMode="*res://scripts/core/ScreenshotMode.gd"
 RingFx="*res://scenes/fx/RingFx.tscn"
 HitStop="*res://scripts/fx/HitStop.gd"
 AfterImageTrails="*res://scripts/fx/AfterImageTrails.gd"
+FloatingTexts="*res://scripts/fx/FloatingTexts.gd"
 
 [display]
 

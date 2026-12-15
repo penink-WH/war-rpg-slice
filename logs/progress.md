@@ -246,3 +246,11 @@
 
 ### 下輪待辦（iter-26）
 - （待規劃：整體 polish 巡視／README_BUILD 與 store 素材清單收尾、BOSS 技能再一種，或藥水類 HP 經濟取捨）
+
+## iter-26：傷害飄字 FloatingTexts（2026-12-15）
+- 詳見 `logs/iteration-26.md`。驗證鏈全過：import 0 錯 → 真跑 0 SCRIPT ERROR → **19 測全 PASS**（18 既有＋新 ft_probe）→ macOS export 0 error（dmg checksum VALID）→ 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR，`--ft-shot` 截圖親眼確認「18/18」在怪頭頂疊字、釘世界錨點。
+- 新增/變更：新 autoload `scripts/fx/FloatingTexts.gd`（CanvasLayer layer=10、每幀 unproject_position 釘受擊者頭頂、t² 上飘＋淡出、同目標疊字、MAX_ACTIVE=40）；掛鉤單點＝`CharacterBase.take_damage`（全傷害路徑天然覆蓋）；三檔配色：打怪暖白／玩家受擊刺紅／致命一擊橙；新測 `tests/ft_probe.gd` 六相位（文字正確／紅／橙／疊字／挪動 3m 字跟著走／到期自毀）；ScreenshotMode `--ft-shot`。
+- 關鍵雷（必讀）：**顏色分類用 HSV（h/s 區間）不用 RGB 互比——「橙綠值居中」會誤殺合法橙字**；**queue_free 幀尾才離樹，測試認新字別用 children 尾項（幽靈節點），用手上独有座標**；**restore_vitals 的 hp clamp 下限 1.0，壓殘血直接 set("hp")**；**釘 3D 錨點的 UI 放自建 CanvasLayer 彆塞 HUD（結算面板蓋字、字體巡邏誤傷）**。
+
+### 下輪待辦（iter-27）
+- （待規劃：整體 polish 巡視／README_BUILD 與 store 素材清單收尾、BOSS 技能再一種）

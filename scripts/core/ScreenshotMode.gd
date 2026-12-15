@@ -23,6 +23,9 @@ var _summon_shot := false
 var _result_shot := false
 var _roar_shot := false
 var _dodge_shot := false
+var _ft_shot := false
+var _ft_frames := 0
+var _ft_targets: Array[Node3D] = []
 ## 翻滚截圖：輸入釘住（每幀重放 dodge 按鍵）＋移動輸入恆指向 -Z
 var _dodge_input_nail := false
 var _dodge_frames := 0
@@ -92,14 +95,18 @@ func _enter_tree() -> void:
 		elif args[i] == "--dodge-shot":
 			# iter-23 驗收用：讓玩家反覆翻滚，拖尾殘影展開瞬間截圖
 			_dodge_shot = true
-		elif args[i] == "--roar-shot":			# iter-15 驗收用：觸發 BOSS 怒吼，截聲波環＋鏡頭震動。
-			# ★★★ 實測 40+ 輪「截圖永遠沒有環」的真兇：怒吼在進場
+		elif args[i] == "--roar-shot":			# iter-15 驗收用：觸發 BOSS 怒吼，截聲波環＋鏡頭震動。			# ★★★ 實測 40+ 輪「截圖永遠沒有環」的真兇：怒吼在進場
 			# 頭 20 幀就自然響完（玩家出生點距 BOSS 僅 4.2m < 激活圈
 			# 10m），截圖狀態機 f=60 開跑時 _roar_done 早已消耗、環也
 			# 過期。正解＝把怒吼「還給」狀態機：觸發前提前把 _roar_done
 			# 鎖 true 壓住自然怒吼，等玩家釘進激活圈再解鎖，怒吼必定
 			# 發生在等待期內。走正式選單路徑（與玩家同路進入）
 			_roar_shot = true
+		elif args[i] == "--ft-shot":
+			# iter-26 驗收用：玩家釘場心＋兩隻怪凍在側前，持續對怪 take_damage
+			# （走正式傷害鏈→飄字），截「飄字在怪頭頂」的瞬間
+			_keep_monsters = true
+			_ft_shot = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -390,7 +397,7 @@ func _process(_delta: float) -> void:
 		# 怒吼釘機互搶相機
 		# 特寫模式（--roar-shot 等）跳過選單截圖：環繞截圖的釘機會和
 		# 怒吼釘機互搶相機
-		if _roar_shot or _result_shot or _summon_shot or _dodge_shot:
+		if _roar_shot or _result_shot or _summon_shot or _dodge_shot or _ft_shot:
 			return
 		_snap("menu.png")
 		return
@@ -463,6 +470,64 @@ func _process(_delta: float) -> void:
 			get_tree().quit()
 			return
 		_dodge_frames += 1
+	# iter-26 驗收：傷害飄字。玩家釘場心、取兩隻怪凍在側前（相機釘機沿用
+	# dodge 的 _dodge_cam 機制），每 12 幀對怪 take_damage（正式傷害鏈→
+	# FloatingTexts.popup），字在怪頭頂釘著走。截圖落在第二次受擊後 6 幀：
+	# 兩字都在生命期內、且已疊出高度差。
+	if _ft_shot and _in_game and _frames == _in_game_frame + 60:
+		var sc6 := get_tree().current_scene
+		var pl6 := sc6.get_node_or_null("Player") as Node3D if sc6 != null else null
+		if pl6 == null:
+			_ft_shot = false
+			return
+		GameManager.state = GameManager.AppState.PLAYING
+		pl6.global_position = Vector3(0.0, 0.1, 2.0)
+		pl6.rotation.y = PI
+		# 只留兩隻怪，凍在玩家正面 3.5m 兩側（擋視野的怪全部清掉）
+		var kept: Array[Node3D] = []
+		for m in get_tree().get_nodes_in_group("hostile_monster"):
+			if m is Node3D and kept.size() < 2:
+				kept.append(m as Node3D)
+			elif m is Node:
+				(m as Node).queue_free()
+		if kept.size() < 2:
+			_ft_shot = false
+			return
+		var side := Vector3(1.4, 0.1, -3.2)
+		for i in kept.size():
+			var mm := kept[i] as MonsterAI
+			mm.global_position = pl6.global_position + side * Vector3(
+				1.0 if i == 0 else -1.0, 1.0, 1.0)
+			if mm != null:
+				mm.collision_layer = 0
+				_frozen.append(mm)
+		_ft_targets = kept
+		pl6.call("restore_vitals", 1e9, 1e9)
+		_ft_frames = 0
+		_dodge_cam = get_viewport().get_camera_3d()
+		return
+	if _ft_shot and _in_game and _frames > _in_game_frame + 60:
+		_ft_frames += 1
+		if _ft_frames % 12 == 1:
+			# 全部傷害集中同一隻怪：兩字同錨點才能驗證「疊字」構圖
+			# （分兩隻→同幀兩個 18 各釘各頭，看不出堆疊，iter-26 首截實測）
+			var t: Node3D = _ft_targets[0] \
+				if not _ft_targets.is_empty() else null
+			if t != null and is_instance_valid(t) and float(t.get("hp")) > 0.0:
+				var plr := get_tree().get_first_node_in_group("player") as Node3D
+				t.call("take_damage", 17.0 + float(_ft_frames % 3), plr)
+		# 釘機：玩家後上方俯看兩隻怪（同 dodge 側看構圖的簡化版）
+		var cam6: Node3D = _dodge_cam
+		if cam6 != null and is_instance_valid(cam6):
+			cam6.global_position = Vector3(0.0, 4.2, 7.6)
+			cam6.look_at(Vector3(0.0, 0.8, -1.6), Vector3.UP)
+		if _ft_frames == 19:
+			# 第二擊後 6 幀：兩字共存且有高度差
+			_ft_shot = false
+			_snap("float_text.png")
+			await get_tree().create_timer(0.4).timeout
+			get_tree().quit()
+			return
 	# iter-11 驗收：進遊戲後把 BOSS 傳到場心、玩家拉到旁邊，強制觸發召喚，
 	# 等落地（_begin_summon 排程 0.8s）後的第一時間截一張塵爆貼花。
 	if _summon_shot and _in_game and _frames == _in_game_frame + 60:

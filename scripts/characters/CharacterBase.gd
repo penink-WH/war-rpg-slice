@@ -166,6 +166,15 @@ func take_damage(amount: float, from_node: Node3D) -> void:
 	var lethal := hp - amount <= 0.0
 	hp = maxf(0.0, hp - amount)
 	hp_changed.emit(hp, _max_hp())
+	# 傷害飄字（FloatingTexts autoload）：受擊者頭頂浮字。from_player＝
+	# 攻擊者是玩家（決定配色：打怪暖白／玩家挨打刺紅）。字掛 CanvasLayer
+	# 不掛本節點——屍體 2 秒移除不能帶走反饋字。用字串取 autoload：
+	# --script 測試模式 class_name/autoload 不在全域命名空間（iter-25 雷）。
+	var ft := get_node_or_null("/root/FloatingTexts")
+	if ft != null:
+		ft.call("popup", self, amount,
+			is_instance_valid(from_node) and bool(from_node.is_in_group("player")),
+			lethal)
 	# 受擊頓幀（HitStop autoload）。只給「玩家砍中怪」與「致命一擊」：
 	#  · 玩家受擊不頓——被圍毆時連續頓幀會把操作手感打成暈眩感
 	#  · 致命一擊不分方向都頓——補刀瞬間的頓感是擊殺回饋的一半

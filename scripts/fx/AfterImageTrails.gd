@@ -192,8 +192,11 @@ func _spawn_shell(now: int) -> void:
 		shell.free()
 		return
 	# 姿勢快照：逐骨拷貝當前 pose（殼自己的 AnimationPlayer 沒 play，不會蓋掉）。
-	# ★ 順序：先拷 pose、再 add_child 進樹（G24 實測此順序姿勢正確凍結）、
-	# 進樹後立刻關 skeleton process——留著每幀蒙皮是 gl_compatibility 大開銷
+	# ★ 順序（AU 探針 4 排列實測，gl_compatibility）：拷 pose → 關骨架
+	# process → 釘世界變換 → add_child。骨架 process 關掉後不再自己重算
+	# 蒙皮矩陣，若「先進樹」才拷 pose／釘 transform，蒙皮矩陣不會刷新，
+	# 殼整個渲染不出（加釘關=9px、加關釘=0px vs 關釘加=275px）。
+	# 留著每幀蒙皮是 gl_compatibility 大開銷，不能靠開 process 續命。
 	for i in src_skel.get_bone_count():
 		skel2.set_bone_pose_position(i, src_skel.get_bone_pose_position(i))
 		skel2.set_bone_pose_rotation(i, src_skel.get_bone_pose_rotation(i))
