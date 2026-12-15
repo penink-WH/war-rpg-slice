@@ -26,6 +26,8 @@ const FONT_SIZE := 30
 const COLOR_PLAYER_HIT := Color(1.0, 0.36, 0.3, 1)   # 玩家受擊＝刺紅（警告）
 const COLOR_MONSTER_HIT := Color(1.0, 0.9, 0.55, 1)  # 打到怪＝暖白（回饋）
 const COLOR_CRITICAL := Color(1.0, 0.62, 0.12, 1)    # 致命一擊＝橙（高潮）
+const COLOR_HEAL := Color(0.45, 1.0, 0.5, 1)         # 治療＝綠（回復）
+const CRITICAL_SIZE_MULT := 1.35   # 致命一擊字放大（高潮感，演出參數非平衡值）
 
 var _layer: CanvasLayer = null
 var _font: Font = null
@@ -48,12 +50,29 @@ func popup(target: Node3D, amount: float, from_player: bool, lethal: bool) -> vo
 	if _items.size() >= MAX_ACTIVE:
 		_kill_at(0)
 	var col := COLOR_MONSTER_HIT if from_player else COLOR_PLAYER_HIT
+	var mult := 1.0
 	if lethal:
 		col = COLOR_CRITICAL
+		mult = CRITICAL_SIZE_MULT
+	_add_text(target, str(int(round(amount))), col, mult)
+
+
+## 治療飄字（iter-27）：綠字＋前綴「＋」，與傷害共用軌道（釘錨／上飘／
+## 淡出／疊字全同一套）。走獨立入口而非硬擠 popup：治療不是負傷害，
+## 語意、配色、文字都不同，硬共用參數組合會把 lethal/from_player 搞混。
+func popup_heal(target: Node3D, amount: float) -> void:
+	if _layer == null or not is_instance_valid(target):
+		return
+	if _items.size() >= MAX_ACTIVE:
+		_kill_at(0)
+	_add_text(target, "＋%d" % int(round(amount)), COLOR_HEAL, 1.0)
+
+
+func _add_text(target: Node3D, text: String, col: Color, size_mult: float) -> void:
 	var label := Label.new()
-	label.text = str(int(round(amount)))
+	label.text = text
 	label.add_theme_font_override("font", _font)
-	label.add_theme_font_size_override("font_size", FONT_SIZE)
+	label.add_theme_font_size_override("font_size", int(round(FONT_SIZE * size_mult)))
 	label.add_theme_color_override("font_color", col)
 	label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.02, 0.9))
 	label.add_theme_constant_override("outline_size", 6)

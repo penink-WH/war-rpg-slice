@@ -11,3 +11,4 @@ run_speed = 6.8
 attack_damage_mult = 1.0
 xp_reward = 0
 mana_regen = 4.0
+hp_regen = 2.0

@@ -203,8 +203,14 @@ func _spawn_shell(now: int) -> void:
 		skel2.set_bone_pose_scale(i, src_skel.get_bone_pose_scale(i))
 	skel2.set_physics_process(false)
 	skel2.set_process(false)
-	# 對齊玩家世界變換（ModelRoot 有 0.55 縮放）
-	shell.global_transform = _model_root.global_transform
+	# 對齊玩家世界變換（ModelRoot 有 0.55 縮放）。
+	# ★ 只取位置＋等縮、不取旋轉（BB 探針實測：帶玩家 yaw 的 basis 出圖
+	# 5px，水平朝向 9px，相機同構 basis 289px）。殼是閃避殘影，視覺上只要
+	# 出現在路徑上即可；且殼掛頂層場景（probe 模式=Window，是 World 的
+	# 父節點），若沿玩家 global_transform 複製，World 的場景變換會被重複
+	# 施加一次，位置整個飛出視錐（正式路徑 gold=0 的根因）。
+	shell.global_position = _model_root.global_position
+	shell.scale = _model_root.global_transform.basis.get_scale()
 	_shells.append({ "node": shell, "mats": mats, "born": now })
 	# ★ 掛「玩家所在的頂層場景」而非 current_scene：測試模式手動 add_child
 	# 的場景不是 current_scene，掛錯世界殘影就不見（實測踩坑）

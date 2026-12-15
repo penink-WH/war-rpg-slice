@@ -254,3 +254,11 @@
 
 ### 下輪待辦（iter-27）
 - （待規劃：整體 polish 巡視／README_BUILD 與 store 素材清單收尾、BOSS 技能再一種）
+
+## iter-27：脫戰回血＋治療飄字（2026-12-16）
+- 詳見 `logs/iteration-27.md`。驗證鏈全過：真跑 `--quit-after` 0 SCRIPT ERROR → **20 測全 PASS**（19 既有＋新 heal_probe：速率 6.00/6.03、戰鬥閘、冷卻閘、載入閘、每拍扣量、綠字「＋」、滿血停）→ macOS export 0 error → codesign＋hdiutil → dmg 99MB checksum VALID → 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR，menu＋shot_1..3 視覺模型逐張確認全繁中無 emoji 無破圖；`--ft-shot --heal-shot` 截 heal_text.png，像素掃描＋放大裁切視覺模型確認綠字「+1」釘玩家頭頂。
+- 新增/變更：`CharacterStats.hp_regen`（resources 唯一數值來源，Player.tres=2.0/s，怪預設 0＝不回）；PlayerController 三道閘回血（5m 敵圈掃描掃 hostile_monster 群組＋受擊冷卻 4s（CharacterBase.last_damage_msec 記帳）＋`SpawnSystem.is_settled()` 載入閘——正常局兜底分支 `_spawn_started and not _backfill_wait` 與讀檔回填局兩條點火路徑都覆蓋）；`FloatingTexts.popup_heal` 綠字「＋N」共用 iter-26 軌道；累積器湊滿 1 點才扣血出字；Projectile 補入 group；AfterImageTrails 殼只取位置＋等縮；ScreenshotMode `--heal-shot`。
+- 關鍵雷（必讀）：**截圖模式從不跑 headless——headless 下 ScreenshotMode set_process(false) 但進程不自退＝永久掛起**；**save_png 不建父目錄，截圖前必 mkdir -p（否則整輪無聲失敗 exit 仍 0）**；**collision_layer=0 凍怪只防「打」不防「偵測」——heal 局零綠字根因是凍怪在 5m 敵圈內讓 _any_enemy_near 恆 true，改構圖推出 9.5m**；**回血累積器「截圖前一刻釘一次」而非逐幀釘（逐幀釘字流節奏全亂還抓不到字）**；**heal 局隔開 ft 局的 take_damage（會重置 last_damage_msec 把冷卻永壓）**；**本機 8087 視覺 API 直連必帶 chat_template_kwargs.reasoning_effort="low"（不帶或 none 都 500）**。
+
+### 下輪待辦（iter-28）
+- （待規劃：整體 polish 巡視／README_BUILD 與 store 素材清單收尾、BOSS 技能再一種）

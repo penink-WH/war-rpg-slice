@@ -18,6 +18,8 @@ const EMBER_TEX := "res://assets/textures/fx/ember.png"
 
 
 func _ready() -> void:
+	# 群組＝給測試/系統清場用（探針開跑前收走滯留投射物，iter-27）
+	add_to_group("projectile")
 	collision_mask = 1 | (4 if target_faction == CombatSystem.FACTION_MONSTER else 2)
 	area_entered.connect(_on_area)
 	_build_visual()

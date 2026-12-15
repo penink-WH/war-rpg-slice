@@ -24,6 +24,7 @@ var _result_shot := false
 var _roar_shot := false
 var _dodge_shot := false
 var _ft_shot := false
+var _heal_shot := false
 var _ft_frames := 0
 var _ft_targets: Array[Node3D] = []
 ## 翻滚截圖：輸入釘住（每幀重放 dodge 按鍵）＋移動輸入恆指向 -Z
@@ -107,6 +108,10 @@ func _enter_tree() -> void:
 			# （走正式傷害鏈→飄字），截「飄字在怪頭頂」的瞬間
 			_keep_monsters = true
 			_ft_shot = true
+			if "--heal-shot" in args:
+				# iter-27 驗收用：ft 局開關全同（釘場心＋凍兩怪＋釘機），
+				# 差異只在玩家壓殘血＋不摻傷害攻擊，讓正式脫戰回血自己出綠字
+				_heal_shot = true
 	if _dir == "":
 		set_process(false)
 		return
@@ -503,28 +508,62 @@ func _process(_delta: float) -> void:
 				_frozen.append(mm)
 		_ft_targets = kept
 		pl6.call("restore_vitals", 1e9, 1e9)
+		if _heal_shot:
+			# iter-27：壓殘血（restore_vitals 下限 1）＋把回血冷卻兩本帳
+			# （受擊記帳／接敵錨點）釘到冷卻外、積累器推到臨界，
+			# 正式脫戰回血路徑下一拍就開始滴血並湊滿出綠字
+			pl6.set("hp", 12.0)
+			pl6.last_damage_msec = Time.get_ticks_msec() - 5000
+			pl6.set("_combat_since", Time.get_ticks_msec() - 6000)
+			pl6.set("_heal_accum", 0.99)
 		_ft_frames = 0
 		_dodge_cam = get_viewport().get_camera_3d()
 		return
 	if _ft_shot and _in_game and _frames > _in_game_frame + 60:
 		_ft_frames += 1
-		if _ft_frames % 12 == 1:
+		if _ft_frames % 12 == 1 and not _heal_shot:
 			# 全部傷害集中同一隻怪：兩字同錨點才能驗證「疊字」構圖
 			# （分兩隻→同幀兩個 18 各釘各頭，看不出堆疊，iter-26 首截實測）
+			# heal 局不摻傷害：只測正式脫戰回血的綠字，玩家不能被打
 			var t: Node3D = _ft_targets[0] \
 				if not _ft_targets.is_empty() else null
 			if t != null and is_instance_valid(t) and float(t.get("hp")) > 0.0:
 				var plr := get_tree().get_first_node_in_group("player") as Node3D
 				t.call("take_damage", 17.0 + float(_ft_frames % 3), plr)
+		elif _heal_shot:
+			# heal 局：每幀把兩本冷卻帳釘回冷卻外（凍結怪 collision_layer 0
+			# 不咬人，但 AI 仍可能走動進 5m 圈把接敵錨點順延回去）。
+			# ★ 連「在場敵意」一起釘掉（清 group＋推出場景）：凍結怪
+			# collision_layer 0 只防「打」，防不了被「偵測」。實測 heal 局
+			# 零綠字——兩隻凍怪釘在玩家側前 3.2m < 5m 偵測圈，
+			# _any_enemy_near 恆 true＝永遠在戰鬥，回血從頭到尾沒開始。
+			# 偵測圈是真遊戲規則不能動，改構圖：把凍怪推出 5m 圈
+			# （9m 外仍在相機俯視構圖內）
+			var plh := get_tree().get_first_node_in_group("player") as Node3D
+			if plh != null:
+				plh.last_damage_msec = Time.get_ticks_msec() - 5000
+				plh.set("_combat_since", Time.get_ticks_msec() - 6000)
+			for m2 in get_tree().get_nodes_in_group("hostile_monster"):
+				if m2 is Node3D and is_instance_valid(m2) \
+						and plh != null and m2.global_position.distance_to(plh.global_position) < 8.0:
+					(m2 as Node3D).global_position = plh.global_position + Vector3(0.0, 0.0, 9.5)
 		# 釘機：玩家後上方俯看兩隻怪（同 dodge 側看構圖的簡化版）
 		var cam6: Node3D = _dodge_cam
 		if cam6 != null and is_instance_valid(cam6):
 			cam6.global_position = Vector3(0.0, 4.2, 7.6)
 			cam6.look_at(Vector3(0.0, 0.8, -1.6), Vector3.UP)
-		if _ft_frames == 19:
-			# 第二擊後 6 幀：兩字共存且有高度差
+		if _ft_frames == (240 if _heal_shot else 19):
+			# ft 局＝第二擊後 6 幀（兩字共存且有高度差）；heal 局＝4 真實秒
+			# 冷卻＋湊滿若干個「＋1」綠字後
+			if _heal_shot:
+				# ★ 截圖前一刻把累積器釘到 0.99：治療支線「+= healed 後判
+				# >=1.0 出字」，下一物理拍必湊滿出綠字；綠字生命 0.9s，
+				# _snap 補渲染兩幀即截——截圖幀恆落在字存活期內
+				var plk := get_tree().get_first_node_in_group("player") as Node3D
+				if plk != null:
+					plk.set("_heal_accum", 0.99)
 			_ft_shot = false
-			_snap("float_text.png")
+			_snap("heal_text.png" if _heal_shot else "float_text.png")
 			await get_tree().create_timer(0.4).timeout
 			get_tree().quit()
 			return
@@ -699,7 +738,8 @@ func _process(_delta: float) -> void:
 		get_tree().quit()
 		return
 	if _in_game and _shots < MAX_SHOTS and _frames % 70 == 50 and _in_game_frame > 0 and _frames > _in_game_frame + 10 \
-			and not _summon_shot and not _roar_shot and _roar_wait <= 0 and _roar_fired_frame < 0:
+			and not _summon_shot and not _roar_shot and not _ft_shot \
+			and _roar_wait <= 0 and _roar_fired_frame < 0:
 		var scene := get_tree().current_scene
 		if scene == null or scene.name != &"Main":
 			return

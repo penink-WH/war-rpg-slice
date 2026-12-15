@@ -45,8 +45,24 @@ var _spawn_defer_frames := 0
 ## Main._finish_ready 輪詢它決定何時套用存檔計數（見該處注釋）
 var _load_settled := false
 
-
+## 就位訊號：回填完成時發（_backfill_totals）。正常局不发——等待方
+## （PlayerController 回血閘）用 is_settled() 輪詢兜底即可。
 signal settled
+
+
+## 本局是否已就位。★ 兩條點火路徑（iter-27 盤點，少認一條＝回血永遠關）：
+##  · 讀檔回填局：_backfill_totals 點火 _load_settled
+##  · 正常局：spawn 已開始且不在回填等待＝就位（is_settled 兜底分支）。
+##    舊設計正常局永不點火（當時無人等待）；玩家脫戰回血上線後
+##    PlayerController 成了等待者，訊號必須補全。
+func is_settled() -> bool:
+	if _load_settled:
+		return true
+	# 正常局兜底：spawn 已開始且不在回填等待中＝就位。
+	# （回填局 _backfill_wait=True 攔住，不會誤判）
+	return _spawn_started and not _backfill_wait
+
+
 func _ready() -> void:
 	_world = get_node_or_null("../World")
 
@@ -92,7 +108,10 @@ func _process(_delta: float) -> void:
 	# _on_spawn_timer 先清旗標，永遠輪不到這裡。
 	# ★ 補跑有 2 幀閘門：實測踩坑（iter-16）手動 add_child 場景裡
 	# Timer 與 ready 同幀觸發，Main 協程恢復段要再晚一幀——補跑必須等
-	# 「_ready 已排定 pending 且至少過了 2 幀」才允許兜底
+	# 「_ready 已排定 pending 且至少過了 2 幀」才允許兜底。
+	# ★ 兜底分支清 _spawn_pending（iter-27 盤點）：走到這裡＝Timer
+	# 確定沒了，旗標留在身上會讓之後任何讀它的人都以為「還有 Timer
+	# 會來」。行為不變（spawn_all 本來就防重入），屬清帳性質。
 	if _spawn_pending and not _spawn_armed_pending:
 		# _ready 排定時點：本幀計 0，下一幀起才累加
 		if _ready_frame >= 0:
@@ -102,6 +121,7 @@ func _process(_delta: float) -> void:
 		elif _spawn_defer_frames > 0:
 			_spawn_defer_frames -= 1
 		else:
+			_spawn_pending = false
 			_on_spawn_timer()
 	if _backfill_wait:
 		_step_backfill()

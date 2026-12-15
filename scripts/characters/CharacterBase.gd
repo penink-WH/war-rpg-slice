@@ -16,6 +16,8 @@ signal anim_finished
 @export var faction: StringName = &"monster"
 
 var hp := 100.0
+## 最後受擊時刻（真實 ms，take_damage 單點記帳）。0＝從未受擊。
+var last_damage_msec := 0
 var mana := 50.0
 var max_mana := 0.0
 var gravity := 18.0
@@ -99,6 +101,13 @@ func _enter_hook() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# 探針局（process_mode=DISABLED）不推進物理：父級 move_and_slide 在
+	# velocity 殘留時仍會位移——iter-27 DBG 實測「凍結怪」以 ~0.02m/幀
+	# 爬回玩家（進樹前的位移/AI 殘留速度）。探針把位置釘死後，本函式
+	# 一動它就把釘好的距離吃掉，冷卻相位全亂。DISABLED 節點本來就不該
+	# 有任何 physics 行為，這裡直接停擺（遊戲內不會有 DISABLED 的怪）
+	if process_mode == Node.PROCESS_MODE_DISABLED:
+		return
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	else:
@@ -163,6 +172,10 @@ func _max_mana() -> float:
 func take_damage(amount: float, from_node: Node3D) -> void:
 	if hp <= 0.0:
 		return
+	# 受擊記帳（真實 ms）：玩家脫戰回血的「還在戰鬥」判据之一（圈內無敵
+	# ≠ 不在挨打——遠端法師在 5m 圈外放風弾）。單點記錄，所有扣血都
+	# 經過本函式。
+	last_damage_msec = Time.get_ticks_msec()
 	var lethal := hp - amount <= 0.0
 	hp = maxf(0.0, hp - amount)
 	hp_changed.emit(hp, _max_hp())

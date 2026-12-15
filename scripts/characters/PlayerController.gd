@@ -18,6 +18,16 @@ var move_speed_scale := 1.0
 ## 原 @onready 硬編 4.0 散落代碼，resources 是數值唯一來源）
 var mana_regen: float = 0.0
 
+# --- 脫戰回血（iter-27）---
+# 平衡值走 resources 慣例（CharacterStats.hp_regen，Player.tres=2.0，
+# 與 mana_regen 同規——代碼只留兜底預設，散落即平衡失真）
+@export_range(0.0, 100.0) var hp_regen: float = 2.0
+# 以下非數值平衡：觸發定義（偵測圈／冷卻）與飄字節流，鏡像在 heal_probe
+const OUT_OF_COMBAT_MS := 4000        # 最後接敵後多久開始回
+const ENEMY_DETECT_RADIUS := 5.0      # 偵測圈（公尺）
+var _combat_since := -OUT_OF_COMBAT_MS  # 最後「圈內有敵」時刻（ms）
+var _heal_accum := 0.0                  # 飄字節流累積（湊滿 1 點浮一字）
+
 
 func _enter_hook() -> void:
 	# faction 必須在進樹前（.tscn）就設為 player，這裡不再改（Godot 4.8 的
@@ -31,6 +41,7 @@ func _enter_hook() -> void:
 	for ab in abilities:
 		cooldowns[ab.id] = 0.0
 	mana_regen = stats.mana_regen if stats != null else 0.0
+	hp_regen = stats.hp_regen if stats != null and stats.hp_regen > 0.0 else hp_regen
 	GameManager.player_hp_changed.emit(hp, _max_hp())
 	GameManager.player_mana_changed.emit(mana, _max_mana())
 	hp_changed.connect(func(h, m): GameManager.player_hp_changed.emit(h, m))
@@ -84,7 +95,111 @@ func _physics_process(delta: float) -> void:
 	# 其他狀態（Attack/Cast/Hit/Die/Dodge）不再各自回魔——
 	# iter-25 平衡巡視收斂：回魔散落多處會把總回魔藏進狀態疊加裡
 	regen_mana(mana_regen, delta)
+	# 脫戰回血（iter-27）：離開戰鬥 4 秒後緩回，滿血或戰鬥中零回。
+	# 與回魔同規——全局唯一入口＝本行，散落即平衡失真。
+	# 設計意圖：玩家被咬幾口後「拉離戰鬥等回血」是走位獎勵，但速率
+	# 低到不能取代謹慎（10% 血要等 4s＋5s），BOSS 追著咬幾乎不回。
+	#
+	# 戰鬥偵測＝物理距離圈 _any_enemy_near（5m）。本專案無仇恨系統，
+	# 「攻擊最後時刻」這種代理打空刀就回血、又難驗。
+	# 冷卻錨點＝「最後中斷時刻」（接敵/受擊/未就位都把錨點推到當下）：
+	# 分批出場（iter-21 佇列）下佇列怪遲早進圈，若錨點停在最後受擊時刻，
+	# 每批怪進場前都能白嫖一段完整回復。真正連續脫戰 4s 才開始回。
+	#
+	# ★ 載入完成閘 _load_settled（iter-27 用 save_test 連抓三條誤回）：
+	#   正常局與讀檔局的 state=PLAYING 都設在 Main._ready 同步段，但
+	#   怪物生成/存檔 hp 都在協程深處晚 30+ 幀——其間「圈內無敵」＋
+	#   「hp 低於 max」同時成立，回血閘門把場景預設值回充、讀檔 hp
+	#   被覆寫前先頂高。解法：未就位時把 _combat_since 逐幀推到當下
+	#   （等同「一直在戰鬥」），就位後冷卻自然從就位時刻重新起算。
+	# ★ hp 寫入者盤點（本閘只護玩家，玩家 hp 全部寫入點）：
+	#   restore_vitals（Main 協程讀檔／測試）、take_damage（正常路徑）、
+	#   本檔治療。ScreenshotMode --dodge-shot 直寫 hp 是截圖工具，非遊戲
+	#   路徑。SpawnSystem 在 Main 直下無名字→不進群組，就位訊號用
+	#   場景兄弟節點直接取（--script 手掛 Main 也適用； autoload 雷不同）。
+	# ★ 不能用 hp_changed 做受擊偵測：本檔治療支線自己也 emit，
+	#   同一訊號不能又當治療輸出又當受擊輸入。
+	var healed := 0.0
+
+	if GameManager.state == GameManager.AppState.PLAYING \
+			and hp_regen > 0.0 \
+			and hp < _max_hp():
+		# 受擊也算接敵：怪追丟出圈、但玩家還在挨投射物的場景，
+		# 「圈內無敵」≠「不在戰鬥」（iter-27 heal_probe 相位 3 實測：
+		# 法師遠端放風弾，玩家被咬血卻因圈內無敵被判定脫戰回血）。
+		# 訊號源用 last_damage_msec（take_damage 單點記帳），不碰
+		# hp_changed（本檔治療支線自己也 emit，會自我污染）。
+		# ★ 用 > 而非 >=：headless 空轉一物理幀真實 ~8ms，冷卻尾拍的
+		# 取樣抖動會被 >= 吞掉整整一拍（heal_probe 首拍 0.033/0.067
+		# 實測：4000ms 整點幀不存在）。放 8ms 容差對實機 16ms 幀無感。
+		if _any_enemy_near() or not _spawn_settled() \
+				or Time.get_ticks_msec() - last_damage_msec < OUT_OF_COMBAT_MS:
+			_combat_since = Time.get_ticks_msec()
+			_heal_accum = 0.0
+			# 受擊同幀清掉冷卻錨點（_combat_since 是「上次中斷」的另一半
+			# 記憶）：只靠 dmg_gap 撐 4s 的話，玩家受擊後跑開、4s 後
+			# dmg_gap 退出而錨點停在受擊前＝白嫖一段完整回血
+		elif Time.get_ticks_msec() - _combat_since > OUT_OF_COMBAT_MS:
+			# 連續回血（iter-27 heal_probe 連踩六次收斂）：冷卻屆滿後
+			# 每物理幀回 delta×速率（血條連續滴），錨點不順延——
+			# 中斷（接敵/受擊/未就位）由上面分支把錨點推到當下＝
+			# 冷卻整個重數，佇列怪遲早進圈也白嫖不到一段完整回復。
+			# ★ 量測口徑（寫死避免下輪重踩）：冷卻用真實 ms
+			# （ticks_msec）、每拍量用 delta。headless 物理 ~125Hz、
+			# delta 恆 1/60 → 每秒回量＝速率×60/物理Hz（實機 60Hz
+			# 恰為名義值 2/s）。條件用 > 不用 >=：headless 空轉一
+			# 物理幀真實 ~8ms，4000ms 整點幀不存在，>= 的邊界幀會被
+			# 取樣抖動吞掉（heal_probe 首拍 0.033 實測）。
+			# 「逐拍順延錨點」舊設計已否決：一拍 0.033 × 每拍重置
+			# 4s 計時器＝10 真實秒共回 0.03，回血形同凍結。
+			healed = minf(hp_regen * delta, _max_hp() - hp)
+			hp += healed
+	# 訊號只在「真的回了血」這一幀發（受擊扣血由 take_damage 自己發）。
+	# 每幀 emit 會讓下游收到重複訊號（iter-27 踩過：回血中間值被推進
+	# 存檔鏈，save_test 讀檔 55 → 57.97）
+	if healed > 0.0:
+		hp_changed.emit(hp, _max_hp())
+		# 飄字節流：每回滿 1 點才浮一個綠字（delta 級的小數回復
+		# 逐幀浮字＝刷屏災難，iter-26 的 MAX_ACTIVE 是兜底不是方案）
+		_heal_accum += healed
+		if _heal_accum >= 1.0:
+			var ft := get_node_or_null("/root/FloatingTexts")
+			if ft != null:
+				ft.call("popup_heal", self, _heal_accum)
+			_heal_accum -= floorf(_heal_accum)
 	super(delta)
+
+
+## 敵人在偵測圈內＝在戰鬥（與 MonsterAI 的追擊距離同量級，5m）。
+## 用 group 掃描而非 signal：怪由 SpawnSystem 動態生成，接線成本高
+## 且要處理死亡移除；5m 圈每物理幀掃一次，量級與 AI 自己的掃描相同。
+func _any_enemy_near() -> bool:
+	# ★ 掃 hostile_monster 而非 character（iter-27 heal_probe 3b 抓到）：
+	# faction 欄位對佇列怪失真——CharacterBase._ready 明知它在 WaveQueue
+	# 容器裡（queued）而不給進 hostile_monster，faction 卻仍是 monster。
+	# 掃 faction 會把「還沒出場、根本打不到玩家」的佇列怪也算成接敵，
+	# 冷卻被一路壓住（3b 實測 cd 恆 0）。hostile_monster 才是「在場敵意」
+	# 的单一真相：CharacterBase 只加不減＋SpawnSystem 入場補加，
+	# queue_free 自動離群。hurtbox 受擊判定也是走這個群組（CombatSystem）。
+	for n in get_tree().get_nodes_in_group("hostile_monster"):
+		if n == self or not (n is Node3D):
+			continue
+		if float(n.get("hp")) > 0.0 \
+				and global_position.distance_to((n as Node3D).global_position) <= ENEMY_DETECT_RADIUS:
+			return true
+	return false
+
+
+## 本局生成是否就位（回血的載入期閘）。SpawnSystem 在 Main 直下、tscn
+## 有名字，兄弟節點直接取；取不到（極端早期/場景結構外）一律回 false＝
+## 保守當「未就位」，回血遲一點沒關係，誤回血是平衡事故。
+## 注意 _load_settled 正常局（iter-27 起 spawn_all 尾端點火）與讀檔回填
+## 局（_backfill_totals 點火）兩條路徑都覆蓋。
+func _spawn_settled() -> bool:
+	var ss := get_parent().get_node_or_null("SpawnSystem") if get_parent() != null else null
+	if ss == null:
+		return false
+	return bool(ss.call("is_settled"))
 
 
 func can_use(ab: AbilityData) -> bool:
