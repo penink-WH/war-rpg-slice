@@ -141,8 +141,12 @@ func _wire_and_finish(boundary: bool) -> void:
 	AudioBuses.ensure_buses()
 	ConfigStore.apply_audio()
 	_start_bgm()
-	# 掉出世界外視為死亡（例如地圖破洞）
-	get_tree().create_timer(0.5).timeout.connect(_check_fall)
+	# 掉出世界外視為死亡（例如地圖破洞）。
+	# ★ 防呆（iter-17 實測）：本函式經 _finish_ready 的協程鏈到達時，換場
+	# （--roar-shot 切場景）可能已把本節點移出樹，get_tree() 回 null →
+	# create_timer on null 的 SCRIPT ERROR。不在樹上就沒有落坑檢測的意義，直接跳過
+	if is_inside_tree():
+		get_tree().create_timer(0.5).timeout.connect(_check_fall)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if boundary and GameManager.state == GameManager.AppState.WON:
 		# 補發驅動結算面板（connect 剛掛好）

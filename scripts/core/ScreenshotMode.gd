@@ -36,15 +36,18 @@ var _roar_rings: Array[Node3D] = []
 func _on_roar_spawn(fx: Node3D) -> void:
 	if _roar_wait <= 0:
 		return
-	_roar_rings.append(fx)
-	# 怒吼點＝環的生成點 meta（RingFx 記錄，與入樹時機無關）。
-	# 只在「第一圈環」（怒吼觸發）時鎖構圖中心：第二圈 0.35s 後才生，
-	# 若讓它覆寫，機位／釘人都會跟著 BOSS 走位漂移（實測空景真兇）
-	if not _roar_fired:
+	# ★ 新怒吼觸發 → 換新環：清空舊引用、重鎖構圖中心與計時。
+	# 實測踩坑：等待期 401 幀內 BOSS 可能吼不止一次（壓制計時器續杯），
+	# 「只認第一輪」會讓截圖流程盯著已 queue_free 的過期環——截圖空景。
+	# 只在「同一輪怒吼」內保留第一圈環（第二圈 0.35s 後才生，讓它覆寫
+	# 構圖中心會令機位／釘人跟 BOSS 走位漂移——實測空景另一真兇）
+	if not _roar_fired or _frames >= _roar_fired_frame + 90:
+		_roar_rings.clear()
 		_roar_roar_at = fx.get_meta("roar_pos", _roar_roar_at) as Vector3
 		_roar_roar_at.y = 0.0
 		_roar_fired = true
 		_roar_fired_frame = _frames
+	_roar_rings.append(fx)
 var _roar_done_shot_pending := false
 var _summon_landed := false
 var _summon_wait := 0
@@ -336,11 +339,15 @@ func _process(_delta: float) -> void:
 			var aim := ppt.lerp(_boss_cam.global_position + Vector3(0, 1.5, 0), 0.62)
 			cm.look_at(aim, Vector3.UP)
 	_frames += 1
-	if _roar_fired and _frames >= _roar_fired_frame + 3 and _roar_wait > 0 \
-			and not _roar_done_shot_pending:
-		# 觸發後 3 幀收尾（環壽命 0.7s，等越久越淡）。
-		# 放檔尾：環的 queue_free 在幀尾，越早開截圖流程環越新
-		_roar_done_shot_pending = true
+	# ★ 截圖時機：等「環自身壽命」到 ≈0.28s（t≈0.4）。實測踩坑：real-time
+	# 截圖模式未鎖步進，「觸發後 3 幀」環才 0.05s——環太小拍不到。
+	# 環由 spawn_queued 握引用，未入樹也可讀 _life。40 幀後不計壽命強制截
+	if _roar_fired and _roar_wait > 0 and not _roar_done_shot_pending \
+			and not _roar_rings.is_empty():
+		var _ol: float = _roar_rings[0].get("_life")
+		if _ol >= 0.28 or _frames >= _roar_fired_frame + 40:
+			# 放檔尾：環的 queue_free 在幀尾，環到位就開截圖流程
+			_roar_done_shot_pending = true
 	if _roar_done_shot_pending:
 		_roar_done_shot_pending = false
 		await _roar_finish()
@@ -690,12 +697,25 @@ func _roar_ring_center() -> Vector3:
 
 
 func _roar_finish() -> void:
-	# iter-15 怒吼截圖收尾（由 _process 狀態機觸發：怒吼觸發後 3 幀）。
+	# iter-15 怒吼截圖收尾（由 _process 狀態機觸發：環壽命到 0.28s 時截）。
 	# ★ 順序教訓（實測 24 輪收斂）：
 	#  1. 環由 call_deferred 入樹，任何 _process 群組輪詢都看不到——
 	#     改用 RingFx.spawn_queued 訊號握引用（見 _on_roar_spawn）
 	#  2. 環壽命 0.7s：任何「await 對時／清場再搬環」都會把環熬死。
 	#     全部同步做完再截圖，環引用直接讀 _life（未入樹也可讀）
+	# ★ 第一件事就凍結環（set_process(false)）：下面「未吼」分支的
+	# _snap 內有 await 對時幀；iter-17 實測踩坑「有盤無環」——凍結迴圈
+	# 原本排在深處，第二圈外環在延後生成的 await 幀裡已擴張衝出畫面
+	for rg in _roar_rings:
+		if is_instance_valid(rg):
+			rg.set_process(false)
+	# ★ 凍結＝環的外观就停在定格那一刻（真實擴張曲線＋疊層 u_time 相位
+	# 一致），這裡不能再「補渲染」：踩過的坑（實測 3 連發）——
+	#  · await 兩幀補渲染 → 環的 _process 沒凍結前已把環衝大、環熬死
+	#  · 手動撥 _life/scale → next_pass 疊層的 u_time 還是舊值（環的
+	#    _process 是唯一驅動者），擾動相位和環大小對不上，截圖糊
+	# 正解＝凍結後「什麼都不改」直接截：環此刻 t≈0.4（狀態機等過
+	# _life≥0.28 才開流程），scale、emit、疊層擾動全是最真實的一幀
 	var boss3: Node3D = get_tree().get_first_node_in_group("boss_warlord") as Node3D
 	if not _roar_fired:
 		_snap("boss_roar.png")
@@ -712,14 +732,12 @@ func _roar_finish() -> void:
 		for m in get_tree().get_nodes_in_group("hostile_monster"):
 			if m is Node3D and m != boss3:
 				(m as Node3D).global_position = Vector3(500.0, 500.0, 500.0)
-	# ★ 環「凍結」。踩過的坑（實測两轮）：T-pose 撥環只活一幀——環的
-	# _process 下一幀就把 _life/scale/emit 覆寫回擴張曲線，截圖那刻環
-	# 早已衝到 9 倍、18m 平面蓋滿全屏。正解＝截圖前直接關掉環的程序
-	# （process_mode=INHERIT，設父節點 off 會傳到環），環停在當前狀態，
-	# 之後手動釘外觀就不會再被覆寫
-	for rg in _roar_rings:
-		if is_instance_valid(rg):
-			rg.set_process(false)
+	# ★ 環「凍結」已在函式頭做（見上）。「撥環」踩過的坑（實測两轮）：
+	# T-pose 撥環只活一幀——環的
+	#    _process 下一幀就把 _life/scale/emit 覆寫回擴張曲線，截圖那刻環
+	#    早已衝到 9 倍、18m 平面蓋滿全屏。正解＝截圖前直接關掉環的程序
+	#    （process_mode=INHERIT，設父節點 off 會傳到環），環停在當前狀態，
+	#    之後手動釘外觀就不會再被覆寫
 	#    a. 環由 call_deferred 入樹、_process 入樹後才推進——截圖那刻
 	#       環外观完全沒長出來。正解＝手動把環「撥」到擴張中段
 	#    b. 環 local position 在生成瞬間寫死＝BOSS 當時站位，而 AI 物理
@@ -735,8 +753,10 @@ func _roar_finish() -> void:
 	var ring_item: Script = load("res://scripts/fx/RingFxItem.gd")
 	for rg in _roar_rings:
 		if is_instance_valid(rg) and rg.get_script() == ring_item:
-			rg.set("_life", 0.31)  # 0.31/0.7 ≈ t 0.45 → scale≈6.6
-			rg.scale = Vector3(6.6, 1.0, 6.6)
+			# ★ iter-17：狀態機已等環自然老化到 _life≈0.28（t≈0.4，
+			# scale≈6.5），不再手動撥 _life/scale——撥動會和 next_pass
+			# 疊層的 u_time 對時打架（疊層的擾動相位由 _life 驅動）。
+			# 只釘位置＋發光能量
 			# 環釘到 BOSS 腳邊。掛載父是本腳本（場景根、原點變換）
 			# → local ≡ global。尚未入樹的環設 global_position 會報錯，
 			# 用 is_inside_tree 分流
@@ -750,16 +770,25 @@ func _roar_finish() -> void:
 				if mt != null:
 					mt.emission_energy_multiplier = 1.1
 	# 3) 截圖。★ 教訓（實測收斂）：
-	#  · 環必須先 set_process(false) 凍結（見上），否則任何 await 期間
+	#  · 環必須先 set_process(false) 凍結（函式頭），否則任何 await 期間
 	#    _process 都把環衝到 9 倍、18m 平面＋no_depth_test 蓋滿全屏
 	#  · 環是水平貼地環：環面法線 +Y，高機位俯視時斜視壓縮＋貼圖 alpha
-	#    在黃沙地上對比弱，實測 scale 5.45 只剩一條細弧。定格用
-	#    t=0.45：scale 6.6（環帶半徑 2.24–2.9m，正好繞過 BOSS 模型
-	#    兩側露在草地上）、emission 2.2
+	#    在黃沙地上對比弱。定格時機由狀態機等環自然老化到 t≈0.4
+	#    （scale≈6.5、環帶半徑 2.2–2.9m，正好繞過 BOSS 模型兩側露在
+	#    草地上）
 	if _roar_cam != null and is_instance_valid(_roar_cam):
 		var ctr0 := _roar_ring_center()
 		_roar_cam.global_position = ctr0 + Vector3(0.0, 4.2, 6.5)
 		_roar_cam.look_at(ctr0 + Vector3(0.0, 0.3, 0.0), Vector3.UP)
+	# ★ 截前補渲染兩幀。踩過的坑（實測收斂）：
+	#  · 不補：截圖狀態機在 _process 中段開截，backbuffer 還是「上一幀」
+	#    ——環已凍結在正確外觀，但那幀可能早於環入樹渲染 → 有盤無環
+	#  · 撥 _life 補：疊層 u_time 是 _process 唯一驅動者，撥 life 不撥
+	#    u_time，擾動相位和環大小對不上 → 糊
+	# 環已在函式頭 set_process(false) 凍結，await 不會讓環長跑；
+	# 疊層 u_time 停在環凍結前的最後值，與環外觀同相位
+	await get_tree().process_frame
+	await get_tree().process_frame
 	_snap("boss_roar.png")
 	_roar_nail = Vector3.ZERO
 	await get_tree().create_timer(0.4).timeout

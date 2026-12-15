@@ -175,3 +175,12 @@
 ### 下輪待辦（iter-17）
 - 環的 noise 擾動／內焰二層（可選打磨）。
 - 選單背景環繞運鏡緩動（目前定機位）。
+
+## iter-17：怒吼環 noise 徑向擾動（next_pass 疊層）＋內焰二層（2026-12-15）
+- 詳見 `logs/iteration-17.md`。驗證鏈全過：import 0 錯 → 12 測全 PASS（roar_probe rings=2）→ `--roar-shot` 實跑 0 SCRIPT/SHADER ERROR → 截圖**增強後**（Brightness 1.6×＋Color 1.9×）視覺模型判定「橙色圓環＋邊緣不規則波浪狀＋中心亮色光盤＋無破圖」PASS → macOS export `build/macos/WarRPGSlice.dmg` 90MB（0 error）。
+- 新增：`scripts/fx/GDShaderLib.gd`（class_name，noise_wobble() 回傳 next_pass ShaderMaterial：徑向 sin 疊加波頂點位移＋UV 反向推回取樣擾動＋wob2 調制亮度）；RingFxItem 環帶平面細分 128×128＋疊層逐幀推 u_time/u_wobble_fade；內焰 `_core` 子節點（`assets/textures/fx/roar_core.png` PIL 原創 CC0，生成即亮 1.05、0.28s 二次衰減熄滅）。
+- 修復：`_on_roar_spawn` 新怒吼換新環清舊引用；截圖時機改環壽命驅動（_life≥0.28s 或 40 幀強制）；環凍結提到 _roar_finish 函式頭（實測「有盤無環」＝外環在 await 幀衝出畫面）；凍結後不再手動撥 _life/scale（疊層 u_time 相位會打架）；Main.gd `_wire_and_finish` 加 is_inside_tree() 閘門（換場後 get_tree() null → create_timer on null）。
+- 關鍵雷（必讀）：**4.8 無 `add_geometry_instance_function`／無 public set_ngl_* —— StandardMaterial3D 注入自訂頂點代碼走 next_pass 疊層**；**GLSL ES 3.0 無 `atan2`（用 atan(y,x)）**；**`depth_test_always` 非法（正寫法 depth_test_disabled）**；**shader 模板注入用佔位＋replace 避開 GDScript `%` 衝突**；**視覺模型對未增強怒吼截圖一律說「無環」——必須 PIL 增強後再判定，像素掃描會誤抓 HUD 暖色**。
+
+### 下輪待辦（iter-18）
+- 選單背景環繞運鏡緩動（目前定機位）。
