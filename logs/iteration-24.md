@@ -38,6 +38,10 @@ BOSS 戰多樣性：跌破 40% HP 進入狂暴——怒吼開戰、旋擊/召喚
 - 新增 `--enrage-shot`（疊在 --boss-shot 上）：BOSS 搬到場心構圖後直接打到
   35%＋補跑 `_check_enrage`。`logs/shots-iter24-enrage/shot_2.png` 親眼確認
   標題「亡靈將領——狂暴」（淡紅）＋血條熾紅約 35%＋玩家與 BOSS 對峙構圖正常
+- `.app` 本機直啟 smoke（MISSION §測試與交付）：`build/mac/WarRpgSlice.app`
+  重新匯出 0 error → 直接跑二進位 `-- --shots-dir`，完整跑完選單＋3 張遊戲內
+  截圖、日誌 0 SCRIPT/SHADER ERROR、正常退出；shot_2 親眼確認遺蹟場景
+  （斷柱/城門/旗幟/聖物盾/骷髏）與全繁中 HUD 正常
 
 ## 關鍵雷（必讀）
 - **`--script` 模式下 `bool(variant)` 構造器解析不到**（HUD 每幀噴
