@@ -166,3 +166,12 @@
 - 天空頂部偏灰白，可再加深 sky_top_color。（舊）
 - 讀檔後 WON 邊界防呆（存檔瞬間怪物清光但聖物未收）。（舊）
 - 環的 noise 擾動/內焰二層（可選打磨）。
+
+## iter-16：選單天空根因修復＋讀檔邊界路徑（WON 邊界防呆）（2026-12-15）
+- 詳見 `logs/iteration-16.md`。驗證鏈全過：12 測全 PASS（save_test 與 won_boundary_probe 另連跑 3 輪穩定）→ macOS export 87MB（0 error）→ menu＋三張遊戲內截圖視覺模型逐張確認（天空深藍漸層、繁中無亂碼、HUD 完整）。
+- 新增/修復：選單背景改為 clone World 環境＋摘掉 SubViewport 內原 WorldEnvironment（兩個 WorldEnvironment 只有最後進樹的生效，選單天空從此跟隨 World.tscn）；天空頂部加深（舊待辦）；SaveSystem 改存累計擊殺數（舊 `total−alive` 推法在殭屍 total 恆 0 時寫出 killed=0）；讀檔邊界路徑（boundary 局跳 start_game→灌存檔計數→check_victory_now→掐倒數＋connect 後補發 game_won＋哨兵 -1）；SpawnSystem 生成排程定稿（正常局 Timer＋2 幀閘門補跑；讀檔局 arm_spawn_when_skipped 不排 Timer、由 _process 的 skip 就緒閘門獨佔驅動；回填用 _process 狀態機不用協程 await）；ScreenshotMode headless 雙重防呆。
+- 關鍵雷（必讀）：**`--script` 手動 add_child 的場景根不觸發 `_ready`（非根節點照觸發）但協程 await 恢復段照跑**——場景根 ready 時機的邏輯一律改 `_enter_tree`；**訊號回呼/_ready 協程的 await 續跑在 headless 拆重建場景下靜默死亡**（跨幀狀態機用 _process 輪詢）；**同棵 SubViewport 樹兩個 WorldEnvironment 只有最後進樹的生效**；**倒數哨兵用 -1 不用 0**（0 在同幀競態被 _process 立刻補發）；**JSON 數字全是 float**（`int(float(x))`）。
+
+### 下輪待辦（iter-17）
+- 環的 noise 擾動／內焰二層（可選打磨）。
+- 選單背景環繞運鏡緩動（目前定機位）。

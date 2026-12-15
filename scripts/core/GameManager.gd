@@ -37,6 +37,14 @@ func start_game() -> void:
 	_defeat_timer = 0.0
 
 
+## 掐掉結算倒數但保留 state（換場路徑自己會切 state；這裡是給
+## 讀檔邊界防呆用：apply_loaded_progress 可能同步判出 WON 設了倒數，
+## 玩家剛讀檔就被結算面板蓋臉）。state 留在 WON 沒有副作用：
+## _process 只在 _defeat_timer≥0 才倒數，_check_victory 也只在 PLAYING 跑
+func cancel_countdown() -> void:
+	_defeat_timer = 0.0
+
+
 ## 清除上一局殘留的怪物與遺物（重開場景前呼叫）。
 ## 只清怪物群組：絕不能用 call_group 或把 "queue_free" 當字串方法名傳給
 ## CharacterBody3D——Godot 4 的字串 method 呼叫會解析到 Object.free()（同步釋放），
@@ -50,11 +58,16 @@ func clear_world_entities() -> void:
 			r.queue_free()
 
 
-## 讀檔對帳：灌入累計擊殺/拾取數。relics_collected 不在此累加——
-## HUD 進度由 item_collected 訊號與 relic 群組清點負責，避免讀檔重複計數。
-func apply_loaded_progress(total: int, killed: int, _relics: int) -> void:
+## 讀檔對帳：灌入累計擊殺/聖物數。relics_collected 必須回填——HUD 任務列
+## 直接讀這個計數，不回填的話讀檔後任務列永遠顯示 0/3。
+## 聖物的「場上清點」由 relic 群組負責（勝利判定），與此計數互不重複。
+## ★ 呼叫時機（iter-16 踩坑收斂）：必須在 SpawnSystem.spawn_all() 回填
+## 完成「之後」。spawn_all 的語意是「本局 register 從零累加＋存檔 killed
+## ＝ 總數」；本函式用存檔 total 直接覆蓋為權威值，順序反了會被回填沖掉
+func apply_loaded_progress(total: int, killed: int, relics: int) -> void:
 	monsters_total = maxi(0, total)
 	monsters_alive = maxi(0, monsters_total - maxi(0, killed))
+	relics_collected = maxi(0, relics)
 	monster_count_changed.emit(monsters_alive, monsters_total)
 
 
@@ -102,6 +115,12 @@ func on_player_won() -> void:
 		state = AppState.WON
 		_defeat_timer = Constants.DEFEAT_MENU_DELAY
 		game_won.emit()
+
+
+## 給讀檔路徑補跑勝利檢查（private 的 _check_victory 只在 PLAYING 跑，
+## 详见 Main.gd 讀檔段：邊界存檔重建後條件成立但没人觸發檢查）
+func check_victory_now() -> void:
+	_check_victory()
 
 
 ## 結算倒數回主選單（掛 autoload 的 _process：process_mode=ALWAYS，

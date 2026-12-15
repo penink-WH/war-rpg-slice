@@ -156,6 +156,14 @@ func _on_menu_ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	# ★ headless --script 測試模式下本 autoload 預設不該干預：它會把遊戲換到
+	# 主選單再截圖，與測試腳本自己的場景控制互搶（實測 save_test 被切去
+	# 選單+協程鏈崩死）。只有帶 --shots-dir 的截圖模式才啟動；另外用
+	# OS.has_feature("headless") 雙重防呆（截圖模式從不跑 headless——
+	# headless 沒有可截的畫面）
+	if OS.has_feature("headless"):
+		set_process(false)
+		return
 	# --boss-shot：被凍結的小怪每幀歸零速度（AI 每幀覆寫 velocity，必須在這裡壓）
 	for f in _frozen:
 		if is_instance_valid(f):
@@ -759,9 +767,17 @@ func _roar_finish() -> void:
 
 
 func _snap(name_s: String) -> void:
-	# 先等 physics 再等 process：渲染幀排在 process 之後，只等 process_frame
-	# 拿到的還是「上上步」的畫面（實測特效落地後截圖拍不到法陣）
+	# ★ headless 的 --script 測試模式下 get_viewport() 可能回 null（dummy
+	# 渲染），舊實測表現為 save_png on null 的 SCRIPT ERROR 但不致命。現在
+	# 測試腳本依賴自己的 _process 跑到結尾（--quit-after 在 headless 實測
+	# 不可靠），這裡若讓協程在 null 上崩掉，整個測試協程鏈會靜默死掉——
+	# 實測 save_test 卡死到 5 分鐘工具逾時。防呆：null 直接放棄截圖返回
 	await get_tree().physics_frame
 	await get_tree().process_frame
-	var img := get_viewport().get_texture().get_image()
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var img := vp.get_texture().get_image()
+	if img == null:
+		return
 	img.save_png(_dir.path_join(name_s))

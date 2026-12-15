@@ -10,35 +10,132 @@ extends Node
 const LOAD_FLAG := "load_pending"
 
 
+func _enter_tree() -> void:
+	# ★ 讀檔生成閘門必須在進樹段點火：--script 模式手動 add_child 的場景，
+	# 引擎只對「非根節點」觸發 _ready（實測踩坑 iter-16：子節點 SpawnSystem
+	# 的 _ready 正常執行、場景根 Main 的 _ready 完全不被呼叫），但
+	# _enter_tree 對根節點照觸發，且一定早於子節點 _ready 排的生成 Timer
+	if GameManager.has_meta(LOAD_FLAG) and bool(GameManager.get_meta(LOAD_FLAG)):
+		var ss_early := get_node_or_null("SpawnSystem")
+		if ss_early != null:
+			ss_early.call("arm_spawn_when_skipped")
+
+
 func _ready() -> void:
-	GameManager.start_game()
-	# 讀檔旗標：選單「繼續遊戲」設定，只消費一次
+	# 讀檔旗標：選單「繼續遊戲」設定，只消費一次。
+	# ★ 邊界存檔（怪全滅＋聖物全收）跳過 start_game：state 留在選單切好的
+	# BOOT，_check_victory 的 PLAYING 閘門就不會打開，殭屍局不會在 spawn
+	# 途中被判 WON；計數清零也不會把邊界態的讀檔判據沖掉
 	var load_pending := false
 	if GameManager.has_meta(LOAD_FLAG):
 		load_pending = bool(GameManager.get_meta(LOAD_FLAG))
 		GameManager.remove_meta(LOAD_FLAG)
-	# 等兩幀：第一幀讓 World._ready 完成拼場與出生點，第二幀讓 ModelHost 掛好模型
-	await get_tree().process_frame
-	await get_tree().process_frame
 	var data: Variant = null
 	if load_pending:
 		data = SaveSystem.load_game()
 		if data == null:
 			load_pending = false
+	# 邊界存檔＝存檔瞬間怪全滅＋聖物已收滿：讀檔重建後場上 0 怪 0 聖物，
+	# 正常生成路徑不會再觸發任何勝利檢查（殭屍局），要走專屬回填路徑。
+	# 非讀檔局 data 是 null，全部取值走預設 0 → boundary=false。
+	# ★ 取值一律 int(float(...))：JSON.parse 把存檔所有數字解析成 float，
+	# 對 Variant-float 直接呼叫 int() 在 Godot 4.8 headless 會中斷執行
+	var total_v := int(float(data.get("monsters_total", 0))) if data != null else 0
+	var killed_v := int(float(data.get("monsters_killed", 0))) if data != null else 0
+	var relics_v := int(float(data.get("relics_collected", 0))) if data != null else 0
+	var boundary := load_pending and total_v > 0 \
+		and killed_v >= total_v and relics_v >= GameManager.RELICS_REQUIRED
+	if not boundary:
+		GameManager.start_game()
+	elif load_pending:
+		# 邊界局跳過 start_game（見上），但 start_game 裡「與怪物生成無關」
+		# 的复位必須照做。踩過的坑（iter-16）：relics_collected 不清零，
+		# 上一局（正常打完→回選單→存檔）殘留的 3 会让 SpawnSystem 讀檔
+		# 回填路徑的同步清點 3+3=6 ≥ RELICS_REQUIRED，讀檔第一幀就被誤判
+		# WON（正常讀檔局直接跳結算畫面）
+		GameManager.state = GameManager.AppState.PLAYING
+		GameManager.relics_collected = 0
+		GameManager._defeat_timer = 0.0
+	# 等兩幀：第一幀讓 World._ready 完成拼場與出生點，第二幀讓 ModelHost 掛好模型
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# await 之後控制權可能回到呼叫端（測試手動 add_child 的場景尤其明顯），
+	# 玩家可能在等待期間被釋放，節點引用一律重取
+	spawn_system = get_node_or_null("SpawnSystem")
+	player = get_node_or_null("Player")
+	if spawn_system == null or player == null:
+		return
 	if load_pending:
-		var killed := int(data.get("monsters_killed", 0))
-		var taken := int(data.get("relics_collected", 0))
-		# 順序重要：set_skip_counts 要在 spawn_all 前；apply_loaded_progress
-		# 要在 spawn_all 後（SpawnSystem 會把 total 歸零重新累加）
-		spawn_system.set_skip_counts(killed, taken)
+		# 讀檔局：生成由 _ready 同步段的 arm_spawn_when_skipped 閘住，
+		# 等本協程恢復、set_skip_counts 之後才由 SpawnSystem._process 執行
+		spawn_system.set_skip_counts(killed_v, relics_v)
 		player.restore_vitals(
 			float(data.get("player_hp", 120.0)), float(data.get("player_mana", 80.0)))
-	spawn_system.spawn_all()
-	if load_pending:
-		GameManager.apply_loaded_progress(
-			int(data.get("monsters_total", 0)),
-			int(data.get("monsters_killed", 0)),
-			int(data.get("relics_collected", 0)))
+		# 等 SpawnSystem 回填完成旗標（生成＋計數安定）後再接線收尾
+		_finish_ready(boundary, total_v, killed_v, relics_v)
+		return
+	_after_spawn(boundary, total_v, killed_v, relics_v)
+
+
+## 讀檔局尾段：等 SpawnSystem 回填旗標點火（register 鏈穩定＋計數回填
+## 完成）後再套用存檔計數與勝負檢查。不等旗標會搶在回填之前執行、
+## 拿到半截 total（實測踩坑 total=5）
+func _finish_ready(boundary: bool, total_v: int, killed_v: int, relics_v: int) -> void:
+	var guard := 0
+	while not bool(spawn_system.get("_load_settled")) and guard < 600:
+		await get_tree().process_frame
+		guard += 1
+		if not is_inside_tree():
+			return
+	if not is_instance_valid(spawn_system) or not bool(spawn_system.get("_load_settled")):
+		# 等待期間場景被拆（換場）或旗標逾時未點火：後續作廢
+		return
+	if GameManager.state == GameManager.AppState.WON or GameManager.state == GameManager.AppState.LOST:
+		# 防呆：等待期間局已結算（殭屍殘局自然打完/玩家陣亡），計數與
+		# 接線都由結算鏈負責，這裡再套存檔值會把 WON 覆蓋回 PLAYING
+		return
+	if not boundary:
+		# 普通讀檔局：total/alive 已由 spawn_all 回填（本局進場數＋存檔
+		# killed）；relics 用存檔權威值補上並發 HUD 訊號。
+		# ★ 不能再呼叫 apply_loaded_progress：它按 killed 重算 alive，
+		# 會把 spawn_all 已扣過的 killed 再扣一次（實測 alive 雙扣）
+		GameManager.relics_collected = relics_v
+		GameManager.monster_count_changed.emit(
+			GameManager.monsters_alive, GameManager.monsters_total)
+	_after_spawn(boundary, total_v, killed_v, relics_v)
+
+
+## spawn 計數就緒後的收尾（正常局同步路徑與讀檔局旗標路徑共用）
+func _after_spawn(boundary: bool, total_v: int, killed_v: int, relics_v: int) -> void:
+	if boundary:
+		# 邊界存檔（存檔瞬間怪全滅＋聖物已收滿）：重建後場上 0 顆聖物、
+		# 0 隻怪。計數全部從存檔回填（start_game 被跳過、SpawnSystem
+		# 跳過生成不計數），再切 PLAYING 打開 _check_victory 閘門補跑
+		# 檢查——條件直接成立，同步判 WON＋設 4 秒倒數，路徑與正常收
+		# 聖物一致。順序重要：計數要在切 PLAYING 前灌好，否則閘門一開
+		# 條件不成立就永遠不會再有人檢查（殭屍局）
+		GameManager.apply_loaded_progress(total_v, killed_v, relics_v)
+		GameManager.state = GameManager.AppState.PLAYING
+		GameManager.check_victory_now()
+		# 邊界防呆：這種局的勝利是真的（存檔瞬間玩家確實打完了），結算
+		# 面板該顯示；但 4 秒倒數把剛讀好的局踢回選單才是 bug——保留
+		# WON 態、掐掉倒數，玩家自己點按鈕收尾
+		if GameManager.state == GameManager.AppState.WON:
+			GameManager.cancel_countdown()
+	_wire_and_finish(boundary)
+
+
+## HUD 接線＋BGM＋倒數哨兵（正常局同步路徑與讀檔局旗標路徑共用尾段）
+func _wire_and_finish(boundary: bool) -> void:
+	# HUD 的 game_won→結算面板、Main 的解鎖滑鼠在下面才 connect；邊界局
+	# （_after_spawn）同步判 WON 時 emit 沒人收聽，connect 之後補發一次
+	# 驅動 UI，讓邊界讀檔局的結算面板與正常勝利完全一致。
+	# ★ 只在邊界局補發（不查 state==WON）：正常局的 WON 在遊戲中自然發生
+	# 時 connect 已全部掛好、emit 自己會驅動 UI。實測踩坑：補發條件查
+	# state 的話，玩家在 _ready 的 await 兩幀內自然打完的殭屍局會補發—
+	# —那时 _on_won 尚未 connect，補發完才 connect，等於 game_won 對 Main
+	# 發了兩次，第二次 _on_won→on_defeat_timeout 把剛判贏的局踢回選單
+	# （結算面板被吞）。補發的語意本來就只屬於邊界局
 	GameManager.game_won.connect(_on_won)
 	GameManager.game_lost.connect(_on_lost)
 	AudioBuses.ensure_buses()
@@ -47,6 +144,16 @@ func _ready() -> void:
 	# 掉出世界外視為死亡（例如地圖破洞）
 	get_tree().create_timer(0.5).timeout.connect(_check_fall)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if boundary and GameManager.state == GameManager.AppState.WON:
+		# 補發驅動結算面板（connect 剛掛好）
+		GameManager.game_won.emit()
+		# ★★★ 倒數哨兵 -1（GameManager._process 對 timer<0 的語意：WON 態
+		# 直接 return，永不再發 defeat_timeout）。邊界局的勝利是真的，結算
+		# 面板該顯示；但 4 秒倒數把剛讀好的局踢回選單才是 bug。實測踩坑：
+		# 設 0 的話，同幀後續的 emit／協程恢復鏈讓 _process 看到「WON 且
+		# timer<=0」立刻補發 defeat_timeout。-1 是唯一活過同幀競態的值
+		GameManager.set("_defeat_timer", -1.0)
+
 
 
 ## 背景音樂：進 Main 時播一次，跨場景切回由 autoload 管（此處簡化：Main 內循環）
@@ -131,3 +238,4 @@ func _unhandled_input(event: InputEvent) -> void:
 			if pl != null and is_instance_valid(pl):
 				pl.free()
 			get_tree().reload_current_scene()
+

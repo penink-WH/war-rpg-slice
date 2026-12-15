@@ -54,33 +54,39 @@ func _build_backdrop() -> void:
 	# World.tscn 內已自帶 Sun＋WorldEnvironment，不需補燈。
 	# 但它的 WorldEnvironment 只對 main viewport 生效；選單背景在 SubViewport，
 	# 要有自己的環境（天空背景），否則背景是黑色且透明時露出遊戲 HUD。
-	var sub_env := WorldEnvironment.new()
-	var sub_e := Environment.new()
-	sub_e.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
-	sub_e.sky = sky
+	# ★ 直接 clone World 的環境：選單背景與遊戲內天空/霧永遠一致。
+	# 踩過的坑（iter-16）：這裡曾长期維護一份手寫重製的 Environment，
+	# World.tscn 改了天空選單完全無感，截圖永遠是舊色調
+	var world_env := w.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	var sub_e: Environment
+	if world_env != null and world_env.environment != null:
+		sub_e = world_env.environment.duplicate() as Environment
+	else:
+		sub_e = Environment.new()
+		sub_e.background_mode = Environment.BG_SKY
+	# fallback：拿不到 World 環境時仍建一份基本天空
+	if sub_e.sky == null:
+		var sky := Sky.new()
+		sky.sky_material = ProceduralSkyMaterial.new()
+		sub_e.sky = sky
 	# 地平線黑帶修法（SubViewport 版）：調亮 ProceduralSkyMaterial 的 ground 色
 	# 貼近霧色＋加大 sky_curvature，讓地平線附近被天空/霧撐亮。
-	# 注意：ground_* 與 sky_curvature 在 ProceduralSkyMaterial 上，不在 Environment。
 	# （實測反例：Environment.sky_max_luminance 會把整片天空壓成均勻灰、
 	# 遮死漸層；volumetric fog 是 Forward+ 限定，Mobile 渲染器直接忽略）
-	var psm := sky.sky_material as ProceduralSkyMaterial
+	var psm := sub_e.sky.sky_material as ProceduralSkyMaterial
 	if psm != null:
 		psm.ground_bottom_color = Color(0.45, 0.38, 0.32)
 		psm.ground_horizon_color = Color(0.76, 0.64, 0.5)
-		psm.sky_horizon_color = Color(0.78, 0.66, 0.52)
-		psm.sky_energy_multiplier = 1.25
-	sub_e.fog_enabled = true
-	sub_e.fog_light_color = Color(0.78, 0.66, 0.52)
-	sub_e.fog_density = 0.02
-	sub_e.fog_sky_affect = 0.55
-	sub_e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	sub_e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sub_e.ambient_light_color = Color(0.75, 0.78, 0.85)
-	sub_e.ambient_light_energy = 0.7
+	var sub_env := WorldEnvironment.new()
 	sub_env.environment = sub_e
 	ws.add_child(sub_env)
+	# ★ 必須摘掉 World 自帶的 WorldEnvironment。踩過的坑（iter-16）：
+	# 同一棵 SubViewport 樹裡有兩個 WorldEnvironment 時，「最後進入樹的」
+	# 那個生效——ws 裡先加了完整 World（含自己的 env）、後加 sub_env 卻
+	# 仍被 World 的 env 蓋掉，實測改 sky_top 選單截圖顏色完全不動
+	var wenv_in_tree := w.get_node_or_null("WorldEnvironment")
+	if wenv_in_tree != null:
+		wenv_in_tree.queue_free()
 	var player_ps: PackedScene = load("res://scenes/characters/Player.tscn")
 	if player_ps != null:
 		var p := player_ps.instantiate()

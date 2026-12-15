@@ -29,6 +29,11 @@ func _start_main(with_load: bool) -> void:
 		if gmn != null:
 			gmn.set_meta("load_pending", true)
 	_main = ps.instantiate()
+	# ★ 必須挂 current_scene：Main._ready 的 await get_tree().process_frame
+	# 讀 current_scene 訊號（手動 add_child 時 current_scene=null → 協程
+	# 當場死在 L49，實測踩坑 iter-16）。挂上後用 remove_child＋加回觸發
+	# 完整 _ready 鏈，且不產生換場 free 競態（不經 change_scene_to_packed）
+	current_scene = _main
 	root.add_child(_main)
 
 
@@ -39,14 +44,20 @@ func _process(_delta: float) -> bool:
 	var gm: Node = root.get_node_or_null("GameManager")
 	if gm == null:
 		return false
+	# ★ 群組查詢一律限定在本 Main 場景的節點（global 位置在戰場範圍）。
+	# iter-16 的 won_boundary 測試踩過的坑同樣適用這裡：Main 的 _ready 是
+	# 協程（await 兩幀才 spawn_all），phase 2 判定幀若生成尚未落地，
+	# get_nodes_in_group 會抓到殘留/選單背景的髒節點，計數全錯
 	if _phase == 0 and _frames == 60:
 		# 模擬戰況：殺 2 隻怪、拾 1 顆聖物（走真實拾取路徑：先摘群組再報帳），然後存檔
-		var mons := get_nodes_in_group("hostile_monster")
+		var mons := get_nodes_in_group("hostile_monster").filter(
+			func(m): return _in_scene(m, _main))
 		if mons.size() < 7:
 			return false
 		for i in 2:
 			gm.on_monster_died(mons[i])
-		var relic_list := get_nodes_in_group("relic")
+		var relic_list := get_nodes_in_group("relic").filter(
+			func(m): return _in_scene(m, _main))
 		if relic_list.is_empty():
 			return false
 		(relic_list[0] as Node).remove_from_group("relic")
@@ -62,6 +73,8 @@ func _process(_delta: float) -> bool:
 		# early-return，重建場景後無 BGM）
 		gm.set_meta("load_pending", true)
 		gm.set_paused(false)
+		# 同步拆場（與正式版選單「繼續遊戲」的 change_scene 等價：
+		# 舊 Main 完整 free，不殘留髒節點）
 		root.remove_child(_main)
 		_main.free()
 		_main = null
@@ -79,9 +92,22 @@ func _process(_delta: float) -> bool:
 			return true
 		_phase = 2
 		_frames = 0
-	if _phase == 2 and _frames == 70:
-		var monsters := get_nodes_in_group("hostile_monster").size()
-		var relics := get_nodes_in_group("relic").size()
+	if _phase == 2 and _frames == 99:
+		# 判定點。推遲重試條件：total 恆 0（生成從未落地）或 SpawnSystem
+		# 的回填旗標未點火（讀檔局計數還在收斂）。
+		# ★ 上限封頂：真卡死時也要在 400 幀內 FAIL，不能靜默跑到
+		# probe 的 --quit-after 被強殺（那看起來像 timeout 而不是判錯）
+		if gm.monsters_total == 0 or not _spawn_settled():
+			if _frames > 400:
+				print("SAVETEST FAIL: spawn_all 從未落地（total 恆 0）")
+				quit(1)
+				return true
+			_frames -= 1
+			return false
+		var monsters := get_nodes_in_group("hostile_monster").filter(
+			func(m): return _in_scene(m, _main)).size()
+		var relics := get_nodes_in_group("relic").filter(
+			func(m): return _in_scene(m, _main)).size()
 		var player := _main.get_node_or_null("Player")
 		var ok := true
 		print("SAVETEST monsters_alive=", monsters, " (expect 5)",
@@ -107,6 +133,32 @@ func _process(_delta: float) -> bool:
 		await process_frame
 		quit(0 if ok else 1)
 		return true
+	return false
+
+
+## SpawnSystem 的回填旗標：讀檔局 total/alive/relics 全部安定才判定。
+## 實測踩坑（iter-16）：判定幀可能跑在 register 鏈中途，alive/relics
+## 還在長（殭屍怪 queue_free 跨幀才移群組），只看 total 會拿到半截值
+func _spawn_settled() -> bool:
+	if _main == null or not is_instance_valid(_main):
+		return false
+	var ss := _main.get_node_or_null("SpawnSystem")
+	if ss == null:
+		return false
+	if int(ss.get("_skip_monsters")) + int(ss.get("_skip_relics")) > 0:
+		# 讀檔局：回填旗標
+		return bool(ss.get("_load_settled"))
+	# 正常局（含本測試 phase 0）：無回填需求，看生成旗標
+	return bool(ss.get("_spawn_started"))
+
+
+## 節點是否掛在指定場景根之下（沿 parent 鏈回溯，不要求已進樹）
+func _in_scene(n: Node, scene_root: Node) -> bool:
+	var p := n
+	while p != null:
+		if p == scene_root:
+			return true
+		p = p.get_parent()
 	return false
 
 
