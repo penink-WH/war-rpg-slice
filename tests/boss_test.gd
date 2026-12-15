@@ -47,8 +47,8 @@ func _process(_delta: float) -> bool:
 			print("BOSSTEST FAIL: boss hp=", b.hp, " expect 220")
 			ok = false
 		var mons := get_nodes_in_group("hostile_monster").size()
-		if mons != 7:
-			print("BOSSTEST FAIL: hostile_monster=", mons, " expect 7")
+		if mons != 5:
+			print("BOSSTEST FAIL: hostile_monster=", mons, " expect 5")
 			ok = false
 		if gm.monsters_total != 7:
 			print("BOSSTEST FAIL: monsters_total=", gm.monsters_total, " expect 7")
@@ -70,8 +70,8 @@ func _process(_delta: float) -> bool:
 		var b := _boss_ref
 		var ok2: bool = _summon_ok
 		var mons := get_nodes_in_group("hostile_monster").size()
-		if mons != 9:
-			print("BOSSTEST FAIL: after summon hostile_monster=", mons, " expect 9")
+		if mons != 7:
+			print("BOSSTEST FAIL: after summon hostile_monster=", mons, " expect 7")
 			ok2 = false
 		if gm.monsters_total != 9:
 			print("BOSSTEST FAIL: after summon total=", gm.monsters_total, " expect 9")

@@ -48,12 +48,39 @@ func _process(_delta: float) -> bool:
 	# iter-16 的 won_boundary 測試踩過的坑同樣適用這裡：Main 的 _ready 是
 	# 協程（await 兩幀才 spawn_all），phase 2 判定幀若生成尚未落地，
 	# get_nodes_in_group 會抓到殘留/選單背景的髒節點，計數全錯
-	if _phase == 0 and _frames == 60:
-		# 模擬戰況：殺 2 隻怪、拾 1 顆聖物（走真實拾取路徑：先摘群組再報帳），然後存檔
-		var mons := get_nodes_in_group("hostile_monster").filter(
-			func(m): return _in_scene(m, _main))
-		if mons.size() < 7:
+	if _phase == 0:
+		# 狀態輪詢而非固定幀：分批出場下「本局齊」的時刻隨 ModelHost 掛模型的
+		# 協程漂移（實測踩坑：固定 f=60 只生成一部分，殺完剩下的繼續生成、
+		# 又補放行，存檔寫髒）。齊了才開殺
+		if _frames < 60:
 			return false
+		var mons0 := get_nodes_in_group("hostile_monster").filter(
+			func(m): return _in_scene(m, _main))
+		if mons0.size() + _queued_count() >= 7 and int(gm.get("monsters_total")) >= 7:
+			_phase = 5
+		elif _frames > 1500:
+			print("SAVETEST FAIL: 場上＋佇列始終湊不齊 7（mons=", mons0.size(),
+				" queued=", _queued_count(), " total=", gm.get("monsters_total"), "）")
+			_clear_all_streams(root)
+			quit(1)
+			return true
+		return false
+	if _phase == 5:
+		# 模擬戰況：殺 2 隻場上小怪、拾 1 顆聖物（走真實拾取路徑：先摘群組
+		# 再報帳），然後存檔。
+		# iter-21 分批出場：場上只有首批 4＋BOSS＝5，其餘在 SpawnSystem
+		# 的佇列容器裡（不在 hostile_monster 群組）
+		var mons := get_nodes_in_group("hostile_monster").filter(
+			func(m): return _in_scene(m, _main) and not bool(m.get("is_boss")) \
+				and (m.get("hp") == null or float(m.get("hp")) > 0.0))
+		if mons.size() < 2:
+			if _frames > 900:
+				print("SAVETEST FAIL: 場上可殺小怪不足（=", mons.size(), "）")
+				_clear_all_streams(root)
+				quit(1)
+				return true
+			return false
+		# 殺的是場上的怪（BOSS 已在過濾時排除：phase 2 要 BOSS 仍存活在場上計數內）
 		for i in 2:
 			gm.on_monster_died(mons[i])
 		var relic_list := get_nodes_in_group("relic").filter(
@@ -68,6 +95,8 @@ func _process(_delta: float) -> bool:
 			print("SAVETEST FAIL: save_game returned false")
 			quit(1)
 			return true
+		_phase = 1
+		_frames = 0
 		# 拆掉場景，模拟回主選單再「繼續遊戲」。整個 Main 同步 free，怪物／聖物
 		# 隨之釋放；Bgm 也一起拆掉（只清群組會讓殘留 Bgm 觸發 _start_bgm
 		# early-return，重建場景後無 BGM）
@@ -78,7 +107,6 @@ func _process(_delta: float) -> bool:
 		root.remove_child(_main)
 		_main.free()
 		_main = null
-		_phase = 1
 		_frames = 0
 	if _phase == 1 and _frames == 15:
 		# 過渡期（Main 已清、新的未建）：補發一次計數訊號，讓 HUD 顯示
@@ -106,6 +134,7 @@ func _process(_delta: float) -> bool:
 			return false
 		var monsters := get_nodes_in_group("hostile_monster").filter(
 			func(m): return _in_scene(m, _main)).size()
+		monsters += _queued_count()
 		var relics := get_nodes_in_group("relic").filter(
 			func(m): return _in_scene(m, _main)).size()
 		var player := _main.get_node_or_null("Player")
@@ -134,6 +163,24 @@ func _process(_delta: float) -> bool:
 		quit(0 if ok else 1)
 		return true
 	return false
+
+
+## SpawnSystem 佇列容器裡的怪數（iter-21 分批出場：佇列怪不在 hostile_monster
+## 群組，要從 _backlog 數）。--script 模式下 class_name 認不出 SpawnSystem，
+## 一律 duck 取屬性
+func _queued_count() -> int:
+	if _main == null or not is_instance_valid(_main):
+		return 0
+	var ss := _main.get_node_or_null("SpawnSystem")
+	if ss == null:
+		return 0
+	var n := 0
+	var backlog: Variant = ss.get("_backlog")
+	if backlog is Array:
+		for holder in backlog:
+			if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
+				n += 1
+	return n
 
 
 ## SpawnSystem 的回填旗標：讀檔局 total/alive/relics 全部安定才判定。

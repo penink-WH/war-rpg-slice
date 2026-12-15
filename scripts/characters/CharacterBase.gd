@@ -72,7 +72,19 @@ func _ready() -> void:
 	# 因此採「只加不減」：每個角色只 add 自己 faction 的群組，
 	# 且 faction 一律在進樹前設好（.tscn 或生成時），_ready 之後不再改。
 	if faction == CombatSystem.FACTION_MONSTER:
-		add_to_group("hostile_monster")
+		# ★ 分批出場的佇列怪（iter-21）不算「敵人在場」：CharacterBase
+		# 在字面量 Main.tscn 下 owner==null，owner 判據不可靠，改沿父鏈
+		# 找 WaveQueue 容器（有名字＝我們建的容器，不靠節點深度）。
+		# 否則玩家站在原地被佇列怪的 hurtbox 隔空觸發受擊（實測踩坑）
+		var queued := false
+		var pa := get_parent()
+		while pa != null:
+			if String(pa.name) == "WaveQueue" or bool(pa.get_meta("wave_queue", false)):
+				queued = true
+				break
+			pa = pa.get_parent()
+		if not queued:
+			add_to_group("hostile_monster")
 		if is_boss:
 			add_to_group("boss_warlord")
 	else:

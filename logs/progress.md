@@ -207,3 +207,13 @@
 - 詳見 `logs/iteration-20.md`。驗證鏈全過：import 0 錯 → **14 測全 PASS**（含 death/win/won_boundary 在新計時下重跑，death_test 等待閘 200→2000 幀配合真實秒 4 秒）→ 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR → 怒吼環截圖 PIL 增強後確認環＋內焰清晰 → macOS export 0 error。
 - 新增：PlayerHitState 受擊音效（sword_hit 3D＋隨機 pitch）；小怪出招呼嘯（sword_whoosh -10dB、pitch 0.85-1.0 作聽覺預警）；BOSS 旋擊呼嘯（-6dB、pitch 0.7-0.8 低沉辨識）。修復：GameManager 結算倒數與 HUD 倒數鏡像從 delta 改真實秒（Time.get_ticks_usec）——致命一擊的頓幀把 time_scale 壓到 0.2 時，delta 計時會把 4 秒倒數拖成 20 秒、畫面卡住。
 - 關鍵雷（必讀）：**任何「玩家等待類」計時（結算倒數等）不能用 delta——Engine.time_scale 一被慢動作/頓幀壓低就全歪，一律 Time.get_ticks_usec 真實秒**；測試若原本靠 time_scale=60 加速這種倒數，改真實秒後必須改等真實時間（headless 無 vsync 約 125 幀/秒，4 秒 ≈ 500 幀，閘門要放大）。
+
+## iter-21：怪物分批出場（wave system）＋HUD 剩敵數校正（2026-12-15）
+- 詳見 `logs/iteration-21.md`。驗證鏈全過：import 0 錯 → **15 測全 PASS**（14 既有＋新 wave_probe：field4+queue2 refill->3 lost_field3 no-refill-in-lost）→ 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR → 4 張截圖視覺模型逐張確認全繁中無 emoji、任務列「剩 6」＝場上 5−佇列 2 分批生效 → `--roar-shot` PIL 增強後橙環＋亮盤清晰、任務列「剩 5」→ macOS export 92MB 0 error。
+- 新增：SpawnSystem `wave_initial=4/wave_threshold=2/wave_refill_frames=180`——全部怪照常 register（total 恆 7，勝利/存檔零改動），首批 4 進樹，其餘掛 `WaveQueue` 容器（容器 ALWAYS＋怪 DISABLED）凍結；`_tick_backlog()` 場上活怪 ≤2 且冷卻後逐隻放行（LOST/WON 不放行；先改 INHERIT 再摘出容器）。HUD 任務列「剩 N」改場上敵數（alive−佇列）且每幀刷新。測試兼容：boss/death/win/won_boundary/save 全部改認「場上＋佇列」語意；save_test 改狀態輪詢。刪暫駐 debug 檔 wave_dbg3~5。
+- 關鍵雷（必讀）：**Godot 同名 add_child 自動改名 `@Node3D@777`——容器認身分一律 set_meta，名稱判據第二個就失效**；**`hostile_monster` 群組含掛在怪下的子物理體＋hp≤0 屍體掛 2 秒：數「場上活怪」必過濾 MonsterAI 腳本路徑＋hp>0**；**佇列怪要先进容器再進樹（`CharacterBase._ready` 沿父鏈認 meta 決定不入群組，順序反了終身是正規敵人）**；**摘出容器先 INHERIT 再 remove_child（容器是 ALWAYS，順序反了暫停中怪醒）**；**分批後「本局齊」的落地幀不可預測，測試固定 `_frames==N` 判定必掛（save_test 實測靜默卡死連 FAIL 都來不及印）——一律狀態輪詢**；**放行瞬間無訊號，HUD 靠訊號驅動會顯示過期數**。
+
+### 下輪待辦（iter-22）
+- HUD 分批出場提示（佇列有怪殘留時顯示「深處還有敵人…」之類氛圍文字）。
+- 音效混音巡視（各 sfx 音量平衡）。
+- 放行瞬間的出場演出（尘土/咆哮音效）可選。

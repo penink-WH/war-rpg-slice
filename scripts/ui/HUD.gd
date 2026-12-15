@@ -68,6 +68,10 @@ var _countdown_last_usec := 0
 
 
 func _process(_delta: float) -> void:
+	# 任務列每幀刷新：分批出場（iter-21）後 monsters_alive 含佇列怪，
+	# 「剩餘敵數」必須減掉尚未出場的，而放行那一刻沒有訊號——靠訊號
+	# 驅動會讓 HUD 少算佇列怪、放行時又不更新，實測顯示「剩 7」
+	_update_quest()
 	# 只加不換：已綁定的玩家有效就永遠不换（換場時新玩家可能比舊玩家
 	# 早一幀進群組，「第一個」不是可靠依據）
 	if _player == null or not is_instance_valid(_player):
@@ -131,13 +135,35 @@ func _update_quest() -> void:
 	var relics_left := get_tree().get_nodes_in_group("relic").size()
 	var relic_done := maxi(0, GameManager.RELICS_REQUIRED - relics_left)
 	var boss_alive := not get_tree().get_nodes_in_group("boss_warlord").is_empty()
+	# iter-21 分批出場：monsters_alive 含「還沒出場」的佇列怪，直接顯示會
+	# 讓玩家以為全部敵人都已在場上。場外佇列數從 SpawnSystem._backlog 讀
+	# （duck 取屬性：--script 模式 class_name 認不出）
+	var field_left := GameManager.monsters_alive - _queued_enemies()
 	var quest := "任務：擊敗骷髏（剩 %d）｜拾取聖物 %d/%d" % [
-		GameManager.monsters_alive,
+		maxi(0, field_left),
 		mini(relic_done, GameManager.RELICS_REQUIRED),
 		GameManager.RELICS_REQUIRED]
 	if boss_alive:
 		quest += "｜亡靈將領仍在場上"
 	quest_label.text = quest
+
+
+## 場外佇列（未出場）敵數。只認目前場景的 SpawnSystem，選單背景自帶的
+## World 實例不算（其怪在選單局生成，與本局計數無關）
+func _queued_enemies() -> int:
+	var sc := get_tree().current_scene
+	if sc == null:
+		return 0
+	var ss := sc.get_node_or_null("SpawnSystem")
+	if ss == null:
+		return 0
+	var n := 0
+	var backlog: Variant = ss.get("_backlog")
+	if backlog is Array:
+		for holder in backlog:
+			if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
+				n += 1
+	return n
 
 
 func _show_result(won: bool) -> void:

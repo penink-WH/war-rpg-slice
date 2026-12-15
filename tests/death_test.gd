@@ -65,7 +65,7 @@ func _process(_delta: float) -> void:
 			for mm in mons:
 				if bool(mm.get("is_boss")):
 					has_boss = true
-			if mons.size() < 7 or not has_boss:
+			if mons.size() < 5 or not has_boss:
 				_fail("monsters=%d boss=%s before kill" % [mons.size(), has_boss])
 				_done()
 				return

@@ -50,9 +50,16 @@ func _process(_delta: float) -> void:
 				return
 			if int(gm.state) != 2:  # PLAYING
 				_fail("state=%s expect PLAYING(2)" % gm.state)
-			# 清場：殺光全部怪物（走 take_damage 正式死亡路徑）＋收光聖物
+			# 清場：殺光全部怪物（走 take_damage 正式死亡路徑）＋收光聖物。
+			# iter-21 後 hostile_monster 只代表場上敵人，佇列怪要另從
+			# SpawnSystem._backlog 取得；两者都要殺才算清完本局 total。
 			for m in get_tree().get_nodes_in_group("hostile_monster"):
 				m.call("take_damage", 99999.0, null)
+			var ss := get_tree().current_scene.get_node_or_null("SpawnSystem") if get_tree().current_scene != null else null
+			if ss != null:
+				for holder in ss.get("_backlog"):
+					if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
+						holder.get_child(0).call("take_damage", 99999.0, null)
 			for r in get_tree().get_nodes_in_group("relic"):
 				r.call("_collect")
 			_phase = 1

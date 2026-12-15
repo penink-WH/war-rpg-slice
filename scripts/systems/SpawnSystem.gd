@@ -4,6 +4,16 @@ extends Node3D
 @export var warriors := 4
 @export var mages := 2
 @export var relics := 3
+## 首批上場怪數量（其餘為後備波）。開局 7 隻全場一起衝臉，玩家第一波
+## 就被圍死；先上 4 隻、場上活著的 ≤2 隻時逐隻補上。只影響「上場節奏」
+## 不影響總數——全部怪從生成起就 register（見 _spawn 的 _on_wave 佇列），
+## total 恆為 warriors+mages+1（BOSS），既有測試（boss/smoke/save/
+## won_boundary）的計數判據全部不動
+@export var wave_initial := 4
+## 場上存活低於此數才補下一隻
+@export var wave_threshold := 2
+## 補怪冷卻（幀）：殲滅一波後給玩家喘息，不至於秒接下一隻
+@export var wave_refill_frames := 180
 @export var warrior_scene: PackedScene
 @export var mage_scene: PackedScene
 @export var relic_scene: PackedScene
@@ -76,6 +86,7 @@ func _process(_delta: float) -> void:
 			_on_spawn_timer()
 		if _backfill_wait:
 			_step_backfill()
+		_tick_backlog()
 		return
 	# 生成 Timer 丟失（場景暫停/訊號丟失）時的逐幀補跑。正常路徑
 	# _on_spawn_timer 先清旗標，永遠輪不到這裡。
@@ -94,6 +105,7 @@ func _process(_delta: float) -> void:
 			_on_spawn_timer()
 	if _backfill_wait:
 		_step_backfill()
+	_tick_backlog()
 
 
 ## 讀檔局由 Main._ready 同步段呼叫：取消 Timer/補跑的生成權，生成改由
@@ -207,10 +219,33 @@ func spawn_all() -> void:
 	# 注意：BOSS 排在最後生成，存檔 killed <= 基礎敵數時 BOSS 照生，
 	# killed > 基礎敵數代表含 BOSS，_spawn_boss 自行跳過。
 	var total_mons := warriors + mages
-	for k in range(mini(_skip_monsters, total_mons), total_mons):
+	# ★ 分批出場（iter-21）：全部怪從生成起就 register（total 恆定、
+	# 勝利檢查的 total>0 閘不破、讀檔回填的「register 不成長」收歛性
+	# 不破），但只有首批 wave_initial 隻真的進樹；其餘掛成 pause 佇列
+	# 節點，場上存活 ≤ wave_threshold 時由 _process 逐隻喚醒。
+	# 為什麼「pause＋佇列節點」而不是「延後 add_child」：
+	#  · register 必須在進樹時發生（怪的 _ready 不報，只有 SpawnSystem
+	#    報），延後進樹＝延後 register＝total 隨幀成長，讀檔局的回填
+	#    狀態機（等 register 連續兩幀不成長）與所有「等齊 7 隻」的
+	#    測試判據全被拖下水。
+	#  · process_mode=PAUSED 的節點及其子樹完全凍結：AI 不會在場外
+	#    先追玩家、不會擋路、不會被玩家提前砍到；換場時跟隨本場景
+	#    一起 free，零洩漏。
+	#  · 佇列節點是「純容器」不是怪：free 它不會觸發 on_monster_died
+	#    （死亡回報在怪的 Die 狀態裡，不在 _exit_tree），所以結算倒數
+	#    期間換場，佇列殘怪不會把下一局的 alive 扣爆（wiring 測試實測
+	#    踩過：用 free() 假裝殺死會污染計數）。
+	_backlog.clear()
+	_backlog_guard = 0
+	var skip_eff := mini(_skip_monsters, total_mons)
+	for k in range(skip_eff, total_mons):
 		var is_warrior := k < warriors
 		var pos := _far_point(points, k, player_pos)
-		_spawn(warrior_scene if is_warrior else mage_scene, pos)
+		if k < maxi(0, wave_initial):
+			_spawn(warrior_scene if is_warrior else mage_scene, pos)
+		else:
+			_spawn_queued(warrior_scene if is_warrior else mage_scene, pos)
+
 	for k in range(_skip_relics, relics):
 		if relic_scene == null:
 			break
@@ -250,7 +285,7 @@ func _spawn_boss() -> void:
 	if _skip_monsters > warriors + mages:
 		return
 	var b := boss_scene.instantiate()
-	if b == null or not (b is MonsterAI):
+	if b == null or not _is_monster(b):
 		if b != null:
 			b.free()
 		return
@@ -261,6 +296,7 @@ func _spawn_boss() -> void:
 		st.set("summon_scene", warrior_scene)
 	get_parent().add_child(b)
 	GameManager.register_monster(b)
+	_ensure_hostile_group(b)
 
 
 ## 讀檔後由 Main.gd 在 spawn_all() 前設定：跳過已擊殺怪物與已拾取聖物的數量
@@ -314,15 +350,158 @@ func _spawn(ps: PackedScene, pos: Vector3) -> void:
 	if ps == null:
 		return
 	var m := ps.instantiate()
-	if not (m is MonsterAI):
+	if not _is_monster(m):
 		# --script（headless test）模式下 class_name 不在全域命名空間，
 		# `as MonsterAI` 會得到 null——改 duck-typing，只認 register 訊號路徑
 		if m != null:
 			m.free()
 		return
-	var mon := m as MonsterAI
-	if mon == null:
-		mon = m
+	var mon := m
 	mon.position = _spread(pos) + Vector3(0, 0.1, 0)
 	get_parent().add_child(mon)
 	GameManager.register_monster(mon)
+	# ★ 群組補發（--script 模式實測雷）：headless --script 下怪進樹時
+	# CharacterBase._ready 的 add_to_group 會靜默失效（同幀對照組：手動
+	# 重演同一串 add_child 卻正常）。正式跑遊戲不觸發，但分批邏輯必須
+	# 在兩種模式都成立——這裡統一「該在場的就補發」，冪等無副作用
+	_ensure_hostile_group(mon)
+
+
+## 怪是否「該在敵人群組」：不在 WaveQueue 佇列容器內即在場。
+## 沿父鏈找容器（CharacterBase._ready 同款判據）
+func _in_wave_queue(m: Node) -> bool:
+	var pa := m.get_parent()
+	while pa != null:
+		if String(pa.name) == "WaveQueue" or bool(pa.get_meta("wave_queue", false)):
+			return true
+		pa = pa.get_parent()
+	return false
+
+
+## hp≤0 視為已死（殭屍怪在 Die 狀態 queue_free 前仍留在樹上）。
+## 用 duck 讀 hp，--script 模式下 class_name 認不出也照樣能判
+func _is_dead(m: Node) -> bool:
+	var hp_v: Variant = m.get("hp")
+	return hp_v != null and float(hp_v) <= 0.0
+
+
+func _ensure_hostile_group(m: Node) -> void:
+	if _in_wave_queue(m):
+		return
+	if _is_dead(m):
+		# 死亡清場路徑（MonsterDieState._exit_tree）可能正好排在補發之前，
+		# 補了就把「已死待 free」的怪永久留在敵人群組裡
+		return
+	var is_boss_v := false
+	var boss_v: Variant = m.get("is_boss")
+	if boss_v != null:
+		is_boss_v = bool(boss_v)
+	if bool(m.call("is_in_group", "character")):
+		if not bool(m.call("is_in_group", "hostile_monster")):
+			m.call("add_to_group", "hostile_monster")
+		if is_boss_v and not bool(m.call("is_in_group", "boss_warlord")):
+			m.call("add_to_group", "boss_warlord")
+
+
+## 分批出場的佇列（iter-21）。容器節點本身不是怪：free 容器不會觸發
+## on_monster_died（死亡回報在怪的 Die 狀態，不在 _exit_tree）。
+var _backlog: Array[Node] = []
+var _backlog_guard := 0
+
+
+## 怪物件判據（iter-21 修正）：`m is MonsterAI` 在 --script headless 模式下
+## 恒為 false——class_name 全域命名空間快取在 --script 載入期未重建，
+## `is`/`as` 認不出（實測：佇列怪被當非怪 free 掉、場上全量 7）。
+## 改 duck-typing：認 MonsterAI 的專屬屬性組合（machine＋faction）。
+func _is_monster(m: Object) -> bool:
+	if m == null or not (m is Node):
+		return false
+	return ("machine" in m) and ("faction" in m)
+
+
+## 生成一隻「已 register 但凍結在佇列」的怪：怪進 pause 容器 →
+## 整棵子樹凍結（AI 醒不來、群組不在場），register 照常計入 total。
+func _spawn_queued(ps: PackedScene, pos: Vector3) -> void:
+	if ps == null:
+		return
+	var m := ps.instantiate()
+	if not _is_monster(m):
+		if m != null:
+			m.free()
+		return
+	var mon := m
+	var holder := Node3D.new()
+	holder.name = "WaveQueue"
+	holder.set_meta("wave_queue", true)
+	holder.process_mode = Node.PROCESS_MODE_ALWAYS
+	mon.position = _spread(pos) + Vector3(0, 0.1, 0)
+	mon.process_mode = Node.PROCESS_MODE_DISABLED
+	# ★ 順序決定身分：先掛進容器、再進樹。CharacterBase._ready 沿父鏈
+	# 找 WaveQueue 容器決定「不入 hostile_monster 群組」——若先進樹再
+	# reparent，_ready 那瞬間父節點還是 Main，佇列怪就被當成正規敵人生成
+	# （實測踩坑：場上 5 隻）。reparent 換父不重跑 _ready，群組歸屬
+	# 因此在進樹那一刻永久定下來
+	holder.add_child(mon)
+	# 怪在容器裡正常進樹：群組、hurtbox、_ready 全部照走——只有
+	# 「思考」（_process/_physics_process）被 DISABLED 凍結。
+	# ★ 用 DISABLED 不用 PAUSABLE：結算面板就是 get_tree().pause=True，
+	# PAUSABLE 的佇列怪在結算那幾秒會集体醒過來（實測踩坑）；
+	# DISABLED 在任何 pause 狀態下都不動，放行一律靠上面显式改回 INHERIT。
+	get_parent().add_child(holder)
+	GameManager.register_monster(mon)
+	_backlog.append(holder)
+
+
+## 補怪節流：場上存活（alive＝register−死亡，佇列怪沒死過自然算活著，
+## 所以存活只隨首批殲滅而下降）低於 threshold 才逐隻放行。
+func _tick_backlog() -> void:
+	if _backlog.is_empty():
+		return
+	var gm := get_node_or_null("/root/GameManager")
+	if gm == null or not is_inside_tree():
+		return
+	# 結算中不放行（勝敗已定，別在結算面板背後多放一隻怪）。
+	# AppState 是 GameManager 裡的內枚舉，字串取（--script 模式無全域名）
+	var app_state: Variant = gm.get("AppState")
+	if app_state != null:
+		var state: int = int(gm.get("state"))
+		var lost_v: int = int(app_state.get("LOST"))
+		var won_v: int = int(app_state.get("WON"))
+		if state == lost_v or state == won_v:
+			return
+	_backlog_guard += 1
+	# 放行條件看「場上實際在打的怪」，不看 monsters_alive：alive 含佇列怪，
+	# 且死亡計數在 Die 狀態結算時有延遲，容易在一次 _process 裡誤放行。
+	# 只算 MonsterAI 根節點；hostile_monster 群組可能含掛在怪下的子物理體。
+	var field := 0
+	for m in get_tree().get_nodes_in_group("hostile_monster"):
+		if m == null or not is_instance_valid(m):
+			continue
+		var scr: Script = m.get_script()
+		if scr == null or not String(scr.resource_path).ends_with("MonsterAI.gd"):
+			continue
+		if not _in_wave_queue(m):
+			if m.get("hp") == null or float(m.get("hp")) > 0.0:
+				field += 1
+	if field > wave_threshold:
+		_backlog_guard = 0
+		return
+	if field > 0 and _backlog_guard < wave_refill_frames:
+		return
+	var h: Node = _backlog.pop_front()
+	if h == null or not is_instance_valid(h):
+		return
+	_backlog_guard = 0
+	var mon := h.get_child(0) if h.get_child_count() > 0 else null
+	if mon is Node3D:
+		# 解凍＝交還場景：先改 INHERIT 再摘出容器（順序不能反！
+		# 容器 process_mode=ALWAYS，若先摘出，怪在那一瞬是 ALWAYS
+		# 子嗣＝暫停中也醒著，結算面板背後會多一隻會動的殭屍怪——
+		# won_boundary 實測踩坑）。reparent 後再補一次群組
+		# （CharacterBase._ready 認得 WaveQueue 容器、生成時未入群）
+		(mon as Node).process_mode = Node.PROCESS_MODE_INHERIT
+		h.remove_child(mon)
+		get_parent().add_child(mon)
+		if mon.is_in_group("character") and not mon.is_in_group("hostile_monster"):
+			mon.add_to_group("hostile_monster")
+	h.queue_free()

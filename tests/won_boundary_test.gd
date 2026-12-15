@@ -59,6 +59,12 @@ func _process(_delta: float) -> void:
 			return
 		var mons := get_tree().get_nodes_in_group("hostile_monster")
 		var relics := get_tree().get_nodes_in_group("relic")
+		var ss := sc0.get_node_or_null("SpawnSystem")
+		var queued := 0
+		if ss != null:
+			for holder in ss.get("_backlog"):
+				if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
+					queued += 1
 		# ★ 只認「本局新生成」的怪（global 座標在戰場範圍）。實測踩坑：
 		# 選單背景自帶一個完整 World 實例（ViewportContainer/Viewport/
 		# WorldSpawn/World），它的 SpawnSystem 在選單 _ready 就把 7 怪
@@ -75,11 +81,11 @@ func _process(_delta: float) -> void:
 		# 永遠等不到——怪一出生就被玩家/環境殺死，alive 從不到 7。
 		# 正解：等 spawn 齊（mons==7）後用「重置計數→照真實死亡路徑殺光
 		# 在场全部」把計數收斂成 total==killed，與玩家實際清場存檔同態
-		if mons.size() < 7 or gm.monsters_total < 7 or relics.size() < 3:
+		if mons.size() + queued < 7 or gm.monsters_total < 7 or relics.size() < 3:
 			if _frames >= 3000:
 				print("WONBOUND FAIL: 場邊永遠湊不齊 mons=", mons.size(),
-					" relics=", relics.size(), " total=", gm.monsters_total,
-					" alive=", gm.monsters_alive)
+					" queued=", queued, " relics=", relics.size(),
+					" total=", gm.monsters_total, " alive=", gm.monsters_alive)
 				get_tree().quit(1)
 			return
 		# 同幀原子操作（見上）：照真實路徑收光聖物＋殺光全部怪，
@@ -91,6 +97,10 @@ func _process(_delta: float) -> void:
 			gm.on_relic_collected("Relic")
 		for m in mons:
 			gm.on_monster_died(m)
+		if ss != null:
+			for holder in ss.get("_backlog"):
+				if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
+					gm.on_monster_died(holder.get_child(0))
 		var player := main.get_node_or_null("Player")
 		var SaveSystem: Script = load("res://scripts/core/SaveSystem.gd")
 		if not SaveSystem.save_game(player, gm):
