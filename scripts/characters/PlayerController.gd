@@ -14,7 +14,9 @@ var cooldowns := {}
 var pending_ability: AbilityData = null
 var move_speed_scale := 1.0
 
-@onready var mana_regen: float = 4.0
+## 魔力再生改讀資料驅動 resources/characters/Player.tres（iter-25 平衡巡視：
+## 原 @onready 硬編 4.0 散落代碼，resources 是數值唯一來源）
+var mana_regen: float = 0.0
 
 
 func _enter_hook() -> void:
@@ -28,6 +30,7 @@ func _enter_hook() -> void:
 		"mouse_sensitivity", Constants.MOUSE_SENSITIVITY_DEFAULT))
 	for ab in abilities:
 		cooldowns[ab.id] = 0.0
+	mana_regen = stats.mana_regen if stats != null else 0.0
 	GameManager.player_hp_changed.emit(hp, _max_hp())
 	GameManager.player_mana_changed.emit(mana, _max_mana())
 	hp_changed.connect(func(h, m): GameManager.player_hp_changed.emit(h, m))
@@ -76,6 +79,10 @@ func _physics_process(delta: float) -> void:
 		input_dir = input_dir.rotated(Vector3.UP, cam_pivot.rotation.y)
 	for k in cooldowns.keys():
 		cooldowns[k] = maxf(0.0, cooldowns[k] - delta)
+	# 全局回魔唯一入口＝本行（數值讀 Player.tres.mana_regen）。
+	# PlayerMoveState 另有「站著回得快」的加成（該狀態在場時疊加），
+	# 其他狀態（Attack/Cast/Hit/Die/Dodge）不再各自回魔——
+	# iter-25 平衡巡視收斂：回魔散落多處會把總回魔藏進狀態疊加裡
 	regen_mana(mana_regen, delta)
 	super(delta)
 

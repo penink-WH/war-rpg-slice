@@ -10,3 +10,4 @@ move_speed = 4.0
 run_speed = 6.8
 attack_damage_mult = 1.0
 xp_reward = 0
+mana_regen = 4.0

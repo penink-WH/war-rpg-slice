@@ -161,7 +161,18 @@ func _spawn_shell(now: int) -> void:
 	var ps: PackedScene = _shell_scene
 	if ps == null:
 		return
-	var shell := ps.instantiate()
+	var inst := ps.instantiate()
+	# ★ 殼的根＝glb 的模型子樹（Rig），不含 glb 頂層 Node3D。實測（iter-23
+	# 連環探針）：把 glb 頂層整個掛進主場景渲染不出來，同內容掛「自己的
+	# 子節點」也出不來，唯獨頂層拆掉、模型子樹直接進樹＝正常出圖（紅殼
+	# 探針 5700 像素實測）。glb 頂層是 glTF 節點圖的殘殼 transform，留著它
+	# 整棵子樹在 gl_compatibility 下不出圖。
+	var shell: Node3D = inst.get_child(0) as Node3D
+	if shell == null:
+		inst.free()
+		return
+	inst.remove_child(shell)
+	inst.free()
 	# 殼的骨架/網格收集
 	var skel2: Skeleton3D = null
 	var mats: Array[StandardMaterial3D] = []

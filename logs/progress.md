@@ -239,5 +239,10 @@
 - 新增：`MonsterStates._check_enrage()`（`_boss_fight` 每幀查，跌破 `boss_enrage_frac=0.4` 一次性錨定：怒吼三件套＋`boss_attack_cooldown×0.6`（下限 1.6）＋`summon_interval×0.6`（下限 6））；`_begin_summon` 回傳 bool，**僅狂暴後** `monsters_alive ≥ summon_cap=7` 被擋（常規召喚節奏不動，舊 boss/summon 測零改動）；HUD 讀 `_enraged`（duck）改標題＋血條熾紅第三檔＋標題淡紅/金 0.5s 交替；ScreenshotMode 新 `--enrage-shot`。
 - 關鍵雷（必讀）：**`--script` 模式下 `bool(variant)` 構造器解析不到（每幀噴 nonexistent ctor）——duck 旗標一律 `x == true`，且 `var e := a and b == true` 型別推斷失敗要顯式 `var e: bool =`**；**函式簽名改回傳型別要補齊全部 return 路徑，漏一條 parse error 且真跑只報一次、該腳本所有依賴測試全連坐——改完先 `--quit-after 120` 數 SCRIPT ERROR 再跑測試**；**測試自己設過的模擬旗標，協程相位開頭必須重設，否则「正式路徑自己豎旗」的斷言被上相位殘留狀態誤判**；**AI update 只在 Main 狀態跑：`take_damage` 切 Hit 0.35s，同步驗收要手動 `transition(&"Main")` 再補跑檢查，不能等下一物理幀**；**给既有機制加限制（召喚上限）時先想清楚生效範圍——無條件生效直接打掛「假設滿血能召喚」的舊測試，改成僅狂暴後生效既保語意又零改動**。
 
-### 下輪待辦（iter-25）
-- （待規劃：平衡性巡視（狂暴後 DPS 曲線／藥水經濟）、BOSS 技能再一種（衝鋒或召喚變體），或整體 polish／README 收尾）
+## iter-25：魔力經濟資料驅動化＋回魔收斂＋DPM 探針（2026-12-15）
+- 詳見 `logs/iteration-25.md`。驗證鏈全過：import 0 錯 → 真跑 0 SCRIPT ERROR → **18 測全 PASS**（17 既有＋新 econ_probe）→ macOS export 0 error（dmg checksum VALID）→ 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR，四張截圖親眼確認繁中無 emoji、貼圖模型正常。
+- 新增/變更：`CharacterStats` 新增 `@export mana_regen=4.0`（resources 唯一數值來源）；PlayerController 回魔從 `@onready` 硬編改讀 stats；PlayerMoveState 站樁加成從硬編 2.0 改「基礎×0.5 比例」（站樁 6/s、戰鬥 4/s——拉開距離回藍的走位節奏）；新測 `tests/econ_probe.gd` 三相位（站樁回魔率／戰鬥窗口零散落回魔／DPM 連放曲線）。平衡實測：火球全火力 DPM≈8.0/s（理論 8.0 正中）、淨耗 4/s → 80 藍全火力撐 ~20s；狂暴只改冷卻倍率不觸魔力經濟，無需再調；無藥水系統列 polish 備選。
+- 關鍵雷（必讀）：**`regen_mana` 有飽和閘門（mana≥max 直接 return）——滿藍量回魔永远 0，測量前必 drain 或拉離上限**；**headless 物理 ~125Hz 讓 delta 計時全變慢：速率判據分母一律引擎時間口徑（物理幀/60 或資料驅動 cooldown 常數），物理幀換 1/60 當 regen 分母會低估 ~2 倍**；**協程從 `_process` 啟動不能 `await _run()`（呼叫端 suspended 後無人復甦＝無聲死）——直接呼叫讓訊號自己復甦**；**`await physics_frame` 不是 process_frame（regen 挂物理，headless process 跑贏物理）**；**同幀同步扣款（try_cast→spend_mana）不能跨幀水位采样，直接記成功步長**；**`--script` 模式 autoload 非全域標識符，要 `root.get_node_or_null`**；**跑測試先看 extends：`extends Node` 的 `*_test.gd` 要跑對應 `*_probe.gd` 啟動器，直接 `--script` 必「NO-RESULT」**；**tscn 的 `[sub_resource]` 區塊內 `#` 註解＝每次載入噴乱碼 remapped WARNING（非致命）；註解移到檔案頂部會直接 Parse Error 壞場景——tscn 說明寫在 iteration log，別動結構**。
+
+### 下輪待辦（iter-26）
+- （待規劃：整體 polish 巡視／README_BUILD 與 store 素材清單收尾、BOSS 技能再一種，或藥水類 HP 經濟取捨）

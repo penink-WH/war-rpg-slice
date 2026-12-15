@@ -3,6 +3,12 @@ extends State
 
 var _was_moving := false
 
+## 移動狀態的額外回魔＝基礎再生（Player.tres.mana_regen）的加成比例。
+## 總回魔 = 基礎（PlayerController 每幀）+ 本加成（僅本狀態在場時），
+## 站著/走路比挨打或揮刀時回得快——鼓勵「拉開距離回藍」的走位節奏。
+## 數值平衡曲線由 tests/econ_probe 實測（iter-25 平衡巡視）
+const REGEN_IDLE_BONUS_FRAC := 0.5
+
 
 func enter(_event: Variant = null) -> void:
 	_was_moving = false
@@ -28,7 +34,9 @@ func update(delta: float) -> void:
 		p.velocity.z = 0.0
 		if _anim_state() != &"Idle":
 			char.play_state(&"Idle", true)
-	p.regen_mana(2.0, delta)
+	p.regen_mana(
+			p.stats.mana_regen * REGEN_IDLE_BONUS_FRAC if p.stats != null else 0.0,
+			delta)
 
 
 func _anim_state() -> StringName:
