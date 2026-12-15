@@ -184,3 +184,11 @@
 
 ### 下輪待辦（iter-18）
 - 選單背景環繞運鏡緩動（目前定機位）。
+
+## iter-18：選單背景環繞運鏡緩動（2026-12-15）
+- 詳見 `logs/iteration-18.md`。驗證鏈全過：import 0 錯 → 13 測全 PASS（12 既有＋新 menu_orbit_probe）→ 實跑 `--shots-dir` 0 SCRIPT/SHADER ERROR → menu.png 視覺模型判定「背景正常、騎士可見、繁中無亂碼、環繞視角、無破圖」PASS → macOS export 0 error。
+- 變更：選單背景相機從恆速環繞改為三層運鏡——入場 4 秒 smoothstep 緩動加速（42 秒/圈基準）＋半徑 2.2±0.35 慢擺（26s 週期）＋高度 ±6cm 呼吸，`look_at` 每幀重算自然俯仰；相機命名 `MenuCam`（非獨名物件 `get_node_or_null("Camera3D")` 取節點不可靠，探針實測取回 null）；新增 `tests/menu_orbit_probe.gd`（前後段每幀角速度相對比較，避開 headless 幀率不固定的絕對值誤判）。
+- 關鍵雷（必讀）：**headless 探針判據不要用「總角度＋絕對下限」——幀率不固定且短幀數跑不滿緩動區，要用前後段每幀平均速度的相對比較**。
+
+### 下輪待辦（iter-19）
+- （待規劃：戰鬥手感／音效打磨、平衡性、HUD 資訊，或整体 polish 巡視）
