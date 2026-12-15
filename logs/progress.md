@@ -199,7 +199,9 @@
 - 關鍵雷（必讀）：**autoload 腳本加同名 class_name → parse error "Class hides an autoload singleton"**；**引擎對 time_scale 有下限 clamp（請求 0.2 生效 ≈0.32），測試判據一律用引擎幀當鐘**；**headless 無 vsync 一幀真實時間可小到 ms 級，真實秒計時要每幀補 1/60 下限**；**致命一擊同幀觸發結算暫停——頓幀的暫停補救閘必須在 _process 函式頭無條件執行，冷卻提前 return 會讓它失效**；**實跑截圖必須非 headless（dummy renderer get_image() 回 null）**；**環繞截圖與 _boss_cam 一樣要釘機：await 幀之間 CameraRig 物理訊號會搶鏡**。
 
 ### 下輪待辦（iter-20）
-- （待規劃：怪物生成平衡、HUD 資訊打磨、音效混音，或整体 polish 巡視）
+- 怪物生成平衡巡視（同屏數量與節奏）。
+- HUD 資訊打磨（重擊/頓幀時的視覺提示可選）。
+- 音效混音巡視（各 sfx 音量平衡）。
 
 ## iter-20：受擊與出招音效補全＋結算倒數改真實秒計時（2026-12-15）
 - 詳見 `logs/iteration-20.md`。驗證鏈全過：import 0 錯 → **14 測全 PASS**（含 death/win/won_boundary 在新計時下重跑，death_test 等待閘 200→2000 幀配合真實秒 4 秒）→ 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR → 怒吼環截圖 PIL 增強後確認環＋內焰清晰 → macOS export 0 error。
