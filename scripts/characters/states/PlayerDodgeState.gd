@@ -21,6 +21,10 @@ func enter(event: Variant = null) -> void:
 		p.hurtbox.set_invincible(true)
 	char.play_state(&"Dodge")
 	Sfx.play(&"dodge", -6.0)
+	# 金色殘影拖尾：翻滚期間逐幀留殼（autoload，見 AfterImageTrails）
+	var trails := char.get_node_or_null("/root/AfterImageTrails")
+	if trails != null:
+		trails.start()
 
 
 func update(delta: float) -> void:
@@ -36,3 +40,6 @@ func exit() -> void:
 	var p := char as PlayerController
 	if p.hurtbox != null:
 		p.hurtbox.set_invincible(false)
+	var trails := char.get_node_or_null("/root/AfterImageTrails")
+	if trails != null:
+		trails.stop()

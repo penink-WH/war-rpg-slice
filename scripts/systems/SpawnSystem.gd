@@ -488,7 +488,6 @@ func _tick_backlog() -> void:
 		return
 	if field > 0 and _backlog_guard < wave_refill_frames:
 		return
-	print("REL frame=", Engine.get_frames_drawn(), " field=", field, " guard=", _backlog_guard)
 	var h: Node = _backlog.pop_front()
 	if h == null or not is_instance_valid(h):
 		return

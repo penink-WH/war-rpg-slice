@@ -81,8 +81,12 @@ func _process(_delta: float) -> bool:
 	_frames += 1
 	if _main == null:
 		_add_main()
+		# ★ 4.8 實測雷：--script 模式手動 add_child 的場景不會成為
+		# current_scene（只有 change_scene_to_file 會設定）。原寫法依賴
+		# current_scene 找 SpawnSystem → autoload 一存在就永遠找不到，
+		# 在 600 幀閘誤報 "gm/spawnsystem missing"。直接用 _main。
 	var gm := _gm()
-	var ss := _ss()
+	var ss := _main.get_node_or_null("SpawnSystem") if _main != null else null
 	if _frames > 2500:
 		_fail("wall timeout phase=" + str(_phase))
 		_finish()

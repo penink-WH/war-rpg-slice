@@ -21,6 +21,11 @@ var _boss_framing := false
 var _summon_shot := false
 var _result_shot := false
 var _roar_shot := false
+var _dodge_shot := false
+## 翻滚截圖：輸入釘住（每幀重放 dodge 按鍵）＋移動輸入恆指向 -Z
+var _dodge_input_nail := false
+var _dodge_frames := 0
+var _dodge_cam: Camera3D = null
 var _roar_nail := Vector3.ZERO
 var _roar_cam: Camera3D = null
 ## 怒吼構圖中心＝怒吼觸發瞬間 BOSS 的位置（環與機位都以它為參考系）
@@ -77,8 +82,10 @@ func _enter_tree() -> void:
 		elif args[i] == "--result-shot":
 			# iter-14 驗收用：強制觸發戰敗結算，截結算面板＋倒數提示
 			_result_shot = true
-		elif args[i] == "--roar-shot":
-			# iter-15 驗收用：觸發 BOSS 怒吼，截聲波環＋鏡頭震動。
+		elif args[i] == "--dodge-shot":
+			# iter-23 驗收用：讓玩家反覆翻滚，拖尾殘影展開瞬間截圖
+			_dodge_shot = true
+		elif args[i] == "--roar-shot":			# iter-15 驗收用：觸發 BOSS 怒吼，截聲波環＋鏡頭震動。
 			# ★★★ 實測 40+ 輪「截圖永遠沒有環」的真兇：怒吼在進場
 			# 頭 20 幀就自然響完（玩家出生點距 BOSS 僅 4.2m < 激活圈
 			# 10m），截圖狀態機 f=60 開跑時 _roar_done 早已消耗、環也
@@ -322,6 +329,20 @@ func _process(_delta: float) -> void:
 					sc3.add_child(cam2)
 					cam2.current = true
 					_roar_cam = cam2
+	if _dodge_cam != null and is_instance_valid(_dodge_cam) and _dodge_input_nail:
+		# 側面機位：釘在玩家初始點側前方，CameraRig 每幀跟鏡會蓋掉一次性
+		# look_at → 每幀釘死（同 _roar_cam 慣例）。摘離 CamPivot 停跟鏡
+		var pld := get_tree().current_scene.get_node_or_null("Player") as Node3D \
+			if get_tree().current_scene != null else null
+		if pld != null:
+			if _dodge_cam.get_parent() != get_tree().current_scene:
+				var rigd := _dodge_cam.get_parent()
+				if rigd != null:
+					rigd.remove_child(_dodge_cam)
+					get_tree().current_scene.add_child(_dodge_cam)
+			var tgt := pld.global_position
+			_dodge_cam.global_position = tgt + Vector3(2.0, 2.4, 6.8)
+			_dodge_cam.look_at(tgt + Vector3(0.0, 0.7, 0.0), Vector3.UP)
 	if _boss_cam != null and is_instance_valid(_boss_cam) and _roar_nail == Vector3.ZERO:
 		var cm := get_viewport().get_camera_3d()
 		var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D
@@ -362,7 +383,7 @@ func _process(_delta: float) -> void:
 		# 怒吼釘機互搶相機
 		# 特寫模式（--roar-shot 等）跳過選單截圖：環繞截圖的釘機會和
 		# 怒吼釘機互搶相機
-		if _roar_shot or _result_shot or _summon_shot:
+		if _roar_shot or _result_shot or _summon_shot or _dodge_shot:
 			return
 		_snap("menu.png")
 		return
@@ -387,6 +408,54 @@ func _process(_delta: float) -> void:
 				return
 		get_tree().change_scene_to_file("res://scenes/main/Main.tscn")
 		return
+	# iter-23 驗收：翻滚殘影拖尾。清場→玩家釘場心→每幀重放 dodge 按鍵
+	# （正牌輸入路徑，冷卻由正式 try_cast 管），拖尾穩定重複出現。
+	if _dodge_shot and _in_game and _frames == _in_game_frame + 60:
+		# 清怪＋清遮擋樹（同 summon 構圖），否則拖尾被亂入者擋
+		for m in get_tree().get_nodes_in_group("hostile_monster"):
+			if m is Node:
+				m.queue_free()
+		var sc5 := get_tree().current_scene
+		var pl5 := sc5.get_node_or_null("Player") as Node3D if sc5 != null else null
+		if pl5 == null:
+			_dodge_shot = false
+			return
+		var wn5 := sc5.get_node_or_null("World")
+		if wn5 != null:
+			for p in wn5.get_children():
+				if p is Node3D and String(p.name).to_lower().begins_with("tree"):
+					p.visible = false
+		GameManager.state = GameManager.AppState.PLAYING
+		# 翻滾方向沿 +X（相機在 -Y 上方側看，拖尾橫向展開最清楚）
+		pl5.global_position = Vector3(-2.0, 0.1, 0.0)
+		pl5.rotation.y = -PI / 2.0
+		_dodge_input_nail = true
+		# 釘機：側面低角度，跟隨玩家 x（_dodge_cam 每幀釘，見 _process）
+		_dodge_cam = get_viewport().get_camera_3d()
+		return
+	if _dodge_input_nail and _in_game:
+		# 滚动重播翻滚：一次翻滚 0.6s，截圖幀必须落在翻滚「中段」才看得到
+		# 拖尾。每 TUMBLE 幀重新 transition 一次 Dodge（正牌狀態機路徑，
+		# 冷卻／魔力直接釘零），並用 _dodge_frames 對齊截圖时刻在段中段。
+		Input.action_press("move_right")
+		var pln := get_tree().current_scene.get_node_or_null("Player") as Node3D \
+			if get_tree().current_scene != null else null
+		if pln != null:
+			pln.cooldowns.clear()
+			pln.mana = 10000.0
+			if _dodge_frames % 34 == 0:
+				pln.machine.transition(&"Dodge")
+	if _dodge_shot and _in_game and _frames > _in_game_frame + 60:
+		if _dodge_frames >= 55:
+			# 第 N 次翻滚中段：拖尾最滿的瞬間。先停輸入釘住再截
+			_dodge_shot = false
+			_dodge_input_nail = false
+			Input.action_release("move_right")
+			_snap("dodge_trail.png")
+			await get_tree().create_timer(0.4).timeout
+			get_tree().quit()
+			return
+		_dodge_frames += 1
 	# iter-11 驗收：進遊戲後把 BOSS 傳到場心、玩家拉到旁邊，強制觸發召喚，
 	# 等落地（_begin_summon 排程 0.8s）後的第一時間截一張塵爆貼花。
 	if _summon_shot and _in_game and _frames == _in_game_frame + 60:

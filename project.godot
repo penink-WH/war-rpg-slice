@@ -17,6 +17,7 @@ GameManager="*res://scripts/core/GameManager.gd"
 ScreenshotMode="*res://scripts/core/ScreenshotMode.gd"
 RingFx="*res://scenes/fx/RingFx.tscn"
 HitStop="*res://scripts/fx/HitStop.gd"
+AfterImageTrails="*res://scripts/fx/AfterImageTrails.gd"
 
 [display]
 

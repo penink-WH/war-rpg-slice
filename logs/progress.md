@@ -225,3 +225,8 @@
 
 ### 下輪待辦（iter-23）
 - （待規劃：戰鬥深度／BOSS 技能多樣性、平衡性巡視，或整體 polish）
+
+## iter-23：閃避金色殘影拖尾（AfterImageTrails）（2026-12-15）
+- 詳見 `logs/iteration-23.md`。驗證鏈全過：import 0 錯 → **16 測全 PASS**（15 既有＋新 trail_probe max_shells=3；順手修 wave_probe 在 autoload 存在時誤報 current_scene 的 HEAD 舊雷）→ 實跑 `--dodge-shot` exit 0、0 SCRIPT ERROR，視覺模型判定 `dodge_trail.png`「角色左側 3 個金色人形殘影殼排成拖尾、姿勢各異、無破圖」→ 常規 4 張截圖全繁中無 emoji 無破版 → macOS export 0 error → `build/macos/WarRPGSlice.dmg` 98MB `hdiutil verify` VALID。
+- 新增：autoload `scripts/fx/AfterImageTrails.gd`——翻滚期間每 0.14s 把玩家當前骨架姿勢凍結成金色 unshaded 殼（重實例同一 Knight.glb PackedScene＋逐骨拷貝 pose，PackedScene 必快取），MAX_SHELLS=3、真實秒 `Time.get_ticks_usec()` 計時 0.32s 淡出；`PlayerDodgeState` enter/exit 接 start()/stop()；ScreenshotMode 新增 `--dodge-shot`（每 34 幀重 transition Dodge＋側面釘機，55 幀截拖尾最滿幀）。
+- 關鍵雷（必讀）：**`while not arr.is_empty()`＋「只有隊首過期才 pop_front，否則 continue」——若 continue 分支不推進任何東西，隊首不過期就是無限迴圈整個進程無聲卡死（headless 連 print 緩衝都吐不出）。正解：倒序 for＋死亡殼 remove_at＋存活殼處理一個就 break。`while＋條件 pop` 的每一條分支都必須讓集合或索引有進展**；**autoload `_ready` 早於 Main.tscn 進樹，靜態 Player 用 node_added 認領會漏（且 node_added 派發時 `_ready` 未跑、is_in_group 恆 false 只能用節點名）→ `_ready` 補 `call_deferred` 掃描兜底**；**glb PackedScene 未快取時每次 load() 3.6MB 解析 → 生殼幀 400ms**。

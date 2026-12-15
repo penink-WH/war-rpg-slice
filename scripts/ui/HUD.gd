@@ -177,7 +177,6 @@ func _queued_enemies() -> int:
 		for holder in backlog:
 			if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
 				n += 1
-	print("QDBG alive=", GameManager.monsters_alive, " total=", GameManager.monsters_total, " q=", n)
 	return n
 
 
