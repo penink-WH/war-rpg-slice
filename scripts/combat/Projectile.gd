@@ -11,6 +11,8 @@ var target_faction: StringName = CombatSystem.FACTION_MONSTER
 var _dir := Vector3.FORWARD
 var _age := 0.0
 var _done := false
+var _whoosh_played := false
+var _target_is_boss := false
 
 const EMBER_TEX := "res://assets/textures/fx/ember.png"
 
@@ -98,6 +100,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_age += delta
 	global_position += _dir * speed * delta
+	# 飛行呼嘯（fireball_whoosh 檔一直閒置，這是它的場景）：只在發射者
+	# 附近才聽得到（play_at 3D 衰減），不會掃過全場嗆聲
+	if not _whoosh_played and _age >= 0.12:
+		_whoosh_played = true
+		Sfx.play_at(&"fireball_whoosh", global_position, -12.0, 1.0)
 	if _age >= lifetime:
 		_finish(false)
 
@@ -115,15 +122,20 @@ func _try_hit(hb: Hurtbox) -> void:
 	if not hb.is_in_group(want):
 		return
 	_done = true
+	_target_is_boss = bool((hb.owner_char as Node).get("is_boss")) if hb.owner_char != null else false
 	hb.take_hit(damage, shooter)
 	_finish(true)
 
 
 func _finish(hit_something: bool) -> void:
-	if hit_something and hit_vfx != null:
-		var fx := hit_vfx.instantiate()
-		var sc := get_tree().current_scene
-		if sc != null:
-			sc.add_child(fx)
-		fx.global_position = global_position
+	if hit_something:
+		# 命中爆響：boss_hit 是低沉重擊檔，砍/炸 BOSS 疊一層分量
+		if _target_is_boss:
+			Sfx.play_at(&"boss_hit", global_position, -8.0, randf_range(0.95, 1.05))
+		if hit_vfx != null:
+			var fx := hit_vfx.instantiate()
+			var sc := get_tree().current_scene
+			if sc != null:
+				sc.add_child(fx)
+			fx.global_position = global_position
 	queue_free()

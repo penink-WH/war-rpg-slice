@@ -45,6 +45,11 @@ func _sweep(ab: AbilityData) -> void:
 	if not hits.is_empty():
 		FxHelper.spawn_hit_spark(char.get_tree(), (hits[0] as Node3D).global_position)
 		Sfx.play_at(&"hit_impact", (hits[0] as Node3D).global_position, -4.0)
+		# 砍中 BOSS 疊一层低沉重擊（boss_hit 檔一直閒置，這是它的場景）：
+		# 小怪 hit_impact 太輕，BOSS 挨刀要有「砍在骨甲上」的分量
+		if bool((hits[0] as Node).get("is_boss")):
+			Sfx.play_at(&"boss_hit", (hits[0] as Node3D).global_position, -6.0,
+				randf_range(0.95, 1.05))
 
 
 func exit() -> void:

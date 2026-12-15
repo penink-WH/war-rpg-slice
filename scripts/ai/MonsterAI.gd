@@ -126,3 +126,7 @@ func _do_spawn_projectile() -> void:
 	dir.y = 0
 	proj.launch(dir.normalized(), projectile_damage, self, null)
 	proj.target_faction = CombatSystem.FACTION_PLAYER
+	# 法師出手：低音量 fireball_cast 當「火球來了」的聽覺預警
+	# （玩家侧 -2dB，怪物侧輕一档）
+	Sfx.play_at(&"fireball_cast", global_position, -8.0,
+			randf_range(0.9, 1.0))

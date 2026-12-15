@@ -488,6 +488,7 @@ func _tick_backlog() -> void:
 		return
 	if field > 0 and _backlog_guard < wave_refill_frames:
 		return
+	print("REL frame=", Engine.get_frames_drawn(), " field=", field, " guard=", _backlog_guard)
 	var h: Node = _backlog.pop_front()
 	if h == null or not is_instance_valid(h):
 		return
@@ -504,4 +505,34 @@ func _tick_backlog() -> void:
 		get_parent().add_child(mon)
 		if mon.is_in_group("character") and not mon.is_in_group("hostile_monster"):
 			mon.add_to_group("hostile_monster")
+		# 出場演出：遠處一聲低吼（「深處有什麼醒了」的聽覺提示，不搶
+		# 戰鬥音效）＋一小段塵爆標示出場位置。
+		# ★ 用 get_parent()（場景層）不用 get_tree().current_scene：
+		# save_test 手動 add_child 的場景不是 current_scene，特效會掛錯
+		# 地方（實測雷）。
+		# ★ 延後進樹的特效必須先 visible=false：容器是 PROCESS_MODE_ALWAYS，
+		# queue_free 排隊中的怪在「摘出→deferred 進樹」之間仍會跑 _process，
+		# 醒來的殭屍怪會把掛在自己底下的特效一起拖進場（won_boundary
+		# 實測踩坑）。特效自己 tree_entered 時再現身
+		var scene_root := get_parent()
+		Sfx.play_at(&"monster_die", mon.global_position, -16.0, 0.75)
+		var burst: PackedScene = load("res://scenes/fx/SummonBurst.tscn")
+		if burst != null:
+			var fx := burst.instantiate()
+			fx.position = mon.position + Vector3(0, -0.23, 0)
+			fx.visible = false
+			# 掛到場景層（get_parent()=Main）而不是怪腳下：容器是
+			# PROCESS_MODE_ALWAYS，掛怪底下＝特效進樹前被 queue_free
+			# 排隊中的殭屍怪當子嗣拖著走（won_boundary 實測踩坑）
+			# OneShotFx._ready 只 kick 當下「已在場」的粒子：本節點是
+			# call_deferred 進樹，它的 _ready 早於掛特效——粒子 must 在
+			# 特效自己進樹時手動補 kick（實測：沒有這段，deferred 掛的
+			# SummonBurst 塵爆永不發射、幀計數永遠不減）
+			fx.tree_entered.connect(func():
+				fx.visible = true
+				for c in fx.get_children():
+					if c is GPUParticles3D and not (c as GPUParticles3D).emitting:
+						(c as GPUParticles3D).emitting = true
+			)
+			scene_root.add_child.call_deferred(fx)
 	h.queue_free()

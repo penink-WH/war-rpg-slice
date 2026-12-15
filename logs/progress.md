@@ -217,3 +217,11 @@
 - HUD 分批出場提示（佇列有怪殘留時顯示「深處還有敵人…」之類氛圍文字）。
 - 音效混音巡視（各 sfx 音量平衡）。
 - 放行瞬間的出場演出（尘土/咆哮音效）可選。
+
+## iter-22：音效混音巡視＋佇列出場演出＋HUD 深處動靜提示（2026-12-15）
+- 詳見 `logs/iteration-22.md`。驗證鏈全過：import 0 錯 → **15 測全 PASS** → 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR（視覺模型確認 WaveHintLabel 實際顯示、全繁中無破圖）→ macOS export 92MB 0 error。
+- 新增：混音巡視（全庫 RMS 實測）——sword_hit 玩家受擊 −8→0dB（全庫最弱 −23.8dBFS 恰好掛在最需要回饋的位置）；閒置檔 boss_hit 補 BOSS 近戰＋投射物命中疊播、fireball_whoosh 補火球發射呼嘯；法師施法補 fireball_cast 預警。佇列放行補出場演出（monster_die pitch0.75 低吼 −16dB＋SummonBurst 塵爆）。HUD 新增 WaveHintLabel「骷髏深處還有動靜…（N）」淡字提示，放行遞減自動消失。
+- 關鍵雷（必讀）：**跨腳本分幀更新的兩個計數（register 與 _backlog.append 分屬連續幀），HUD 每幀刷新必抓到過渡幀矛盾組合——「A−B」式顯示要嘛同一原子時刻，要么加就緒閘門（_queued_enemies 認 SpawnSystem._spawned，未生成完回 0）**；**call_deferred 進樹的一次性特效必須先 visible=false＋tree_entered 補 kick GPUParticles3D.emitting，且掛場景層不掛殭屍宿主腳下**。
+
+### 下輪待辦（iter-23）
+- （待規劃：戰鬥深度／BOSS 技能多樣性、平衡性巡視，或整體 polish）

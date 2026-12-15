@@ -4,6 +4,7 @@ extends Control
 @onready var hp_bar: ProgressBar = %HpBar
 @onready var mp_bar: ProgressBar = %MpBar
 @onready var quest_label: Label = %QuestLabel
+@onready var wave_hint_label: Label = %WaveHintLabel
 @onready var slash_cd: Label = %SlashCd
 @onready var fire_cd: Label = %FireCd
 @onready var dodge_cd: Label = %DodgeCd
@@ -146,10 +147,20 @@ func _update_quest() -> void:
 	if boss_alive:
 		quest += "｜亡靈將領仍在場上"
 	quest_label.text = quest
+	# 分批出場氛圍提示：場外還凍著備援波時，任務列下方淡字提醒
+	# 「深處還有敵人」——放行那一刻計數減一，文字自動消失。
+	# 「首批已生成」閘門在 _queued_enemies 內（未生成完回 0 → 顯示空字串）
+	if wave_hint_label != null:
+		var queued := _queued_enemies()
+		wave_hint_label.text = "" if queued <= 0 else \
+			("骷髏深處還有動靜…（%d）" % queued)
 
 
-## 場外佇列（未出場）敵數。只認目前場景的 SpawnSystem，選單背景自帶的
-## World 實例不算（其怪在選單局生成，與本局計數無關）
+## 場外佇列（未出場）敵數。只認目前場景、且「首批已生成完毕」的
+## SpawnSystem：生成有 2 幀閘門＋defer，生成前 _backlog 恆空（會閃
+## 「（0）」）；且 register 與 _backlog.append 分屬連續幀，半生成中途
+## 抓拍的兩個計數不一致（iter-22 實測截到「剩 6＋佇列（1）」的過渡幀）。
+## 選單背景自帶的 World/SpawnSystem 實例不算（其怪在選單局生成）
 func _queued_enemies() -> int:
 	var sc := get_tree().current_scene
 	if sc == null:
@@ -157,12 +168,16 @@ func _queued_enemies() -> int:
 	var ss := sc.get_node_or_null("SpawnSystem")
 	if ss == null:
 		return 0
+	var spawned_v: Variant = ss.get("_spawned")
+	if spawned_v == null or not bool(spawned_v):
+		return 0
 	var n := 0
 	var backlog: Variant = ss.get("_backlog")
 	if backlog is Array:
 		for holder in backlog:
 			if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
 				n += 1
+	print("QDBG alive=", GameManager.monsters_alive, " total=", GameManager.monsters_total, " q=", n)
 	return n
 
 
