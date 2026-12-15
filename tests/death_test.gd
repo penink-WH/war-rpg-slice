@@ -74,6 +74,14 @@ func _process(_delta: float) -> void:
 			if player == null:
 				player = pl
 			player.take_damage(9999.0, null)
+			# ★ 把 HitStop 正在壓的頓幀立刻清掉：致命一擊同幀觸發它
+			# （0.15×），engine 生效值有下限 clamp（≈0.32），而 HitStop
+			# （ALWAYS）會在慢動作窗口內把外部值「還原」成 1.0——倒數
+			# 就再也快不起來。先清 _remain 讓它放手，再設 60 加速。
+			var hs := get_node_or_null("/root/HitStop")
+			if hs != null:
+				hs.set("_remain", 0.0)
+				hs.set("_target_scale", 1.0)
 			# 死亡後才放大時間：結算倒數（4 秒）快速走完；開局的
 			# 0.05~0.1s 級計時鏈已在正常步進下跑完。
 			# Engine.time_scale（實測 4.8 headless 唯一可靠的加速開關；

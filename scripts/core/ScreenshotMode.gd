@@ -675,13 +675,27 @@ func _process(_delta: float) -> void:
 					get_tree().quit()
 				return
 		var pos := player.global_position + Vector3(sin(ang) * radius, height, cos(ang) * radius)
+		# ★ 環繞截圖也要釘機（iter-19 修）：CameraRig 的 _physics_process
+		# 每物理幀把相機搬回玩家後方平視。await 的兩幀之間物理訊號可能先到
+		# （實測 shot_2/3 全被 rig 搶回成追擊貼臉視角）。正解：截圖窗口內
+		# 直接關掉 rig 的物理跟鏡（同 _boss_cam 分支的做法），釘好機位、
+		# 補渲染兩幀、寫檔，然後把跟鏡交還。
+		var rig3: Node = cam.get_parent()
+		var rig_was_on := true
+		if rig3 != null and rig3.has_method("_physics_process"):
+			rig_was_on = rig3.is_physics_processing()
+			rig3.set_physics_process(false)
 		cam.global_position = pos
 		cam.look_at(look_pt, Vector3.UP)
 		_shots += 1
 		await get_tree().process_frame
 		await get_tree().process_frame
+		cam.global_position = pos
+		cam.look_at(look_pt, Vector3.UP)
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(_dir.path_join("shot_%d.png" % _shots))
+		if rig3 != null and rig3.has_method("_physics_process"):
+			rig3.set_physics_process(rig_was_on)
 		if _shots >= MAX_SHOTS:
 			get_tree().quit()
 

@@ -40,6 +40,10 @@ func _play_roar(m: MonsterAI) -> void:
 		ring.call("spawn_roar_ring", m.global_position, 0.0)
 		ring.call("spawn_roar_ring", m.global_position, 0.35)
 	CameraShake.add_shake(0.45, 0.5)
+	# 怒吼＝重擊節拍：頓幀取 HEAVY（0.15×、0.1s），配 0.45 trauma 震動
+	var hs := get_node_or_null("/root/HitStop")
+	if hs != null:
+		hs.call("bump", true)
 
 var _home := Vector3.ZERO
 var _patrol_target := Vector3.ZERO

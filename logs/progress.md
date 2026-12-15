@@ -192,3 +192,11 @@
 
 ### 下輪待辦（iter-19）
 - （待規劃：戰鬥手感／音效打磨、平衡性、HUD 資訊，或整体 polish 巡視）
+
+## iter-19：受擊頓幀（HitStop）＋環繞截圖釘機修正（2026-12-15）
+- 詳見 `logs/iteration-19.md`。驗證鏈全過：import 0 錯 → **14 測全 PASS**（13 既有＋新 hitstop_probe）→ 實跑 `--shots-dir` exit 0、0 SCRIPT/SHADER ERROR（釘機修復後 shot_2/3 不再被 CameraRig 搶鏡成貼臉）→ macOS export `build/macos/WarRPGSlice.dmg` 0 error。
+- 新增：autoload `scripts/fx/HitStop.gd`（bump(heavy) 壓 Engine.time_scale：普通 0.2×/0.06s、重擊 0.15×/0.1s，真實秒計時自動恢復；防重入取最嚴＋MIN_GAP 冷卻；ALWAYS＋每幀至少 1/60 真實秒；暫停中壓著慢動作立刻還原）。接線：CharacterBase.take_damage（怪受擊或致命一擊→bump，玩家非致命不頓）、MonsterStates._play_roar（heavy＋配震動）。修復：ScreenshotMode 環繞截圖在截圖窗口關 CameraRig 物理跟鏡→釘機→補渲染兩幀→寫檔→交還。
+- 關鍵雷（必讀）：**autoload 腳本加同名 class_name → parse error "Class hides an autoload singleton"**；**引擎對 time_scale 有下限 clamp（請求 0.2 生效 ≈0.32），測試判據一律用引擎幀當鐘**；**headless 無 vsync 一幀真實時間可小到 ms 級，真實秒計時要每幀補 1/60 下限**；**致命一擊同幀觸發結算暫停——頓幀的暫停補救閘必須在 _process 函式頭無條件執行，冷卻提前 return 會讓它失效**；**實跑截圖必須非 headless（dummy renderer get_image() 回 null）**；**環繞截圖與 _boss_cam 一樣要釘機：await 幀之間 CameraRig 物理訊號會搶鏡**。
+
+### 下輪待辦（iter-20）
+- （待規劃：怪物生成平衡、HUD 資訊打磨、音效混音，或整体 polish 巡視）

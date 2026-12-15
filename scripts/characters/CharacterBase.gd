@@ -151,8 +151,16 @@ func _max_mana() -> float:
 func take_damage(amount: float, from_node: Node3D) -> void:
 	if hp <= 0.0:
 		return
+	var lethal := hp - amount <= 0.0
 	hp = maxf(0.0, hp - amount)
 	hp_changed.emit(hp, _max_hp())
+	# 受擊頓幀（HitStop autoload）。只給「玩家砍中怪」與「致命一擊」：
+	#  · 玩家受擊不頓——被圍毆時連續頓幀會把操作手感打成暈眩感
+	#  · 致命一擊不分方向都頓——補刀瞬間的頓感是擊殺回饋的一半
+	# 用字串呼叫：--script 測試模式下 autoload 不在全域命名空間
+	var hs := get_node_or_null("/root/HitStop")
+	if hs != null and (lethal or faction == CombatSystem.FACTION_MONSTER):
+		hs.call("bump", lethal)
 	if machine == null:
 		return
 	if hp <= 0.0:
