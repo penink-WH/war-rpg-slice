@@ -233,3 +233,11 @@
 
 ### 下輪待辦（iter-24）
 - （待規劃：戰鬥深度／BOSS 技能多樣性、平衡性巡視，或整體 polish）
+
+## iter-24：BOSS 低血狂暴＋召喚存活上限＋HUD 狂暴提示（2026-12-15）
+- 詳見 `logs/iteration-24.md`。驗證鏈全過：import 0 錯 → 真跑 `--quit-after` 0 SCRIPT ERROR → **17 測全 PASS**（16 既有＋新 enrage_probe：帳本滿被擋、跌破 39% 同幀錨定、冷卻 3.40→2.04／12→7.2、怒吼環 ≥2、再打不二次怒吼）→ macOS export 0 error 93MB → 實跑 `--boss-shot --enrage-shot` 0 SCRIPT/SHADER ERROR，截圖親眼確認標題「亡靈將領——狂暴」淡紅＋血條熾紅約 35%＋對峙構圖正常。
+- 新增：`MonsterStates._check_enrage()`（`_boss_fight` 每幀查，跌破 `boss_enrage_frac=0.4` 一次性錨定：怒吼三件套＋`boss_attack_cooldown×0.6`（下限 1.6）＋`summon_interval×0.6`（下限 6））；`_begin_summon` 回傳 bool，**僅狂暴後** `monsters_alive ≥ summon_cap=7` 被擋（常規召喚節奏不動，舊 boss/summon 測零改動）；HUD 讀 `_enraged`（duck）改標題＋血條熾紅第三檔＋標題淡紅/金 0.5s 交替；ScreenshotMode 新 `--enrage-shot`。
+- 關鍵雷（必讀）：**`--script` 模式下 `bool(variant)` 構造器解析不到（每幀噴 nonexistent ctor）——duck 旗標一律 `x == true`，且 `var e := a and b == true` 型別推斷失敗要顯式 `var e: bool =`**；**函式簽名改回傳型別要補齊全部 return 路徑，漏一條 parse error 且真跑只報一次、該腳本所有依賴測試全連坐——改完先 `--quit-after 120` 數 SCRIPT ERROR 再跑測試**；**測試自己設過的模擬旗標，協程相位開頭必須重設，否则「正式路徑自己豎旗」的斷言被上相位殘留狀態誤判**；**AI update 只在 Main 狀態跑：`take_damage` 切 Hit 0.35s，同步驗收要手動 `transition(&"Main")` 再補跑檢查，不能等下一物理幀**；**给既有機制加限制（召喚上限）時先想清楚生效範圍——無條件生效直接打掛「假設滿血能召喚」的舊測試，改成僅狂暴後生效既保語意又零改動**。
+
+### 下輪待辦（iter-25）
+- （待規劃：平衡性巡視（狂暴後 DPS 曲線／藥水經濟）、BOSS 技能再一種（衝鋒或召喚變體），或整體 polish／README 收尾）

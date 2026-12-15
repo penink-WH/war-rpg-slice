@@ -14,11 +14,15 @@ extends Control
 @onready var countdown_label: Label = %CountdownLabel
 @onready var boss_box: Control = %BossBox
 @onready var boss_bar: ProgressBar = %BossBar
+@onready var boss_label: Label = %BossLabel
 
 var _player: PlayerController = null
 var _boss: Node = null
 var _boss_fill_normal: StyleBoxFlat = null
 var _boss_fill_dying: StyleBoxFlat = null
+var _boss_fill_enraged: StyleBoxFlat = null
+var _boss_text_normal := Color(0.95, 0.82, 0.6, 1)
+var _boss_text_enraged := Color(1.0, 0.45, 0.35, 1)
 var _fonts: Font = null
 var _best_key := ""
 
@@ -33,6 +37,9 @@ func _ready() -> void:
 	_boss_fill_normal.bg_color = Color(0.72, 0.32, 0.08, 1)
 	_boss_fill_dying = StyleBoxFlat.new()
 	_boss_fill_dying.bg_color = Color(0.45, 0.08, 0.06, 1)
+	# 狂暴血條：更亮的熾紅（與普通橙、瀕死暗紅三檔可分辨）
+	_boss_fill_enraged = StyleBoxFlat.new()
+	_boss_fill_enraged.bg_color = Color(0.88, 0.18, 0.05, 1)
 	GameManager.player_hp_changed.connect(_on_hp)
 	GameManager.player_mana_changed.connect(_on_mana)
 	GameManager.monster_count_changed.connect(func(_a, _t): _update_quest())
@@ -113,7 +120,19 @@ func _update_boss_bar() -> void:
 	# 低於 30% 轉暗紅提示瀕死：用 theme 覆寫（取得共用 StyleBox 改色會污染其他條）
 	boss_bar.add_theme_stylebox_override("fill",
 		_boss_fill_dying if hp <= max_hp * 0.3 else _boss_fill_normal)
-
+	# 狂暴提示：AI 狀態節點的 _enraged 旗標（duck 取：--script 模式 class_name 認不出。
+	# 不能用 bool() 構造器——--script 模式下全域名解析不到，實測噴 nonexistent ctor）
+	var st := _boss.get_node_or_null("StateMachine/Main")
+	var enraged: bool = st != null and st.get("_enraged") == true
+	boss_label.text = "亡靈將領——狂暴" if enraged else "亡靈將領"
+	if enraged:
+		# 狂暴血條轉熾紅＋標題每 0.5s 淡紅/金交替（真實秒，頓幀不歪——iter-20 雷）
+		boss_bar.add_theme_stylebox_override("fill", _boss_fill_enraged)
+		var blink := int(Time.get_ticks_msec() / 500) % 2 == 0
+		boss_label.add_theme_color_override("font_color",
+			_boss_text_enraged if blink else _boss_text_normal)
+	else:
+		boss_label.add_theme_color_override("font_color", _boss_text_normal)
 
 func _cd_text(p: PlayerController, id: StringName, label_s: String) -> String:
 	var cd: float = p.cooldowns.get(id, 0.0)

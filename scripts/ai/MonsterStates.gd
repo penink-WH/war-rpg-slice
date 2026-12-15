@@ -24,6 +24,13 @@ enum Kind { WARRIOR, MAGE, BOSS }
 @export var boss_patrol_radius := 2.0
 ## BOSS：激活距離——玩家進入才怒吼開戰（觸發式戰鬥，不提前追擊）
 @export var boss_activate_range := 10.0
+## BOSS：低血狂暴閾值（HP 比例）。跌破後怒吼開戰＋旋擊/召喚冷卻縮短，
+## 只狂暴一次（_enraged 錨定，脫戰回防不解除）
+@export var boss_enrage_frac := 0.4
+## BOSS：召喚間隔下限（狂暴後間隔遞減也不低於此，避免無限刷滿場）
+@export var summon_interval_min := 6.0
+## BOSS：召喚存活上限——場上怪（含佇列）達此數當次不召喚（與 wave 上限一致）
+@export var summon_cap := 7
 ## 召喚動畫播完的兜底解鎖秒數（animation_finished 沒到也不卡死）
 const _SUMMON_FALLBACK := 3.0
 ## 召喚體落地特效（地面塵爆貼花）與生成落地動畫
@@ -68,6 +75,15 @@ var _summon_due := 0.0
 var _roar_done := false
 ## BOSS：脱戰計時（玩家離開 sight_range 多久後回防並重新靜默）
 var _despawn_timer := 0.0
+## BOSS：低血狂暴已觸發（一次性錨定，脫戰不解除）
+var _enraged := false
+
+
+## 場上存活敵數（含分批佇列）。用 GameManager 正式帳本，
+## 不用群組計數（群組含屍體與子物理體，iter-21 雷）；queue_free 的
+## 殭屍掛 2 秒才扣帳，計數略偏保守正符合「上限」防刷屏用途。
+func _field_enemies() -> int:
+	return int(GameManager.monsters_alive)
 
 
 func enter(_event: Variant = null) -> void:
@@ -157,6 +173,7 @@ func on_anim_finished() -> void:
 
 
 func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
+	_check_enrage(m)
 	if _swing_active or _summon_active:
 		# 旋擊／召喚中：站定（判定與召喚體由延遲佇列觸發）
 		m.velocity.x = 0.0
@@ -199,11 +216,37 @@ func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
 			_atk_timer = boss_attack_cooldown + 2.4
 
 
+## BOSS 低血狂暴（一次性）：跌破閾值立刻怒吼開戰（即便還在脱戰倒數）＋
+## 旋擊與召喚冷卻縮短。_enraged 錨定：脫戰回防再激戰不會再怒吼一次。
+func _check_enrage(m: MonsterAI) -> void:
+	if _enraged or m.hp <= 0.0:
+		return
+	# max_hp 要從資料驅動 resources 取（CharacterBase 只留 hp，iter-9 規則）
+	var stats := m.stats
+	if stats == null:
+		return
+	var threshold: float = stats.max_hp * boss_enrage_frac
+	if threshold <= 0.0 or m.hp > threshold:
+		return
+	_enraged = true
+	boss_attack_cooldown = maxf(1.6, boss_attack_cooldown * 0.6)
+	summon_interval = maxf(summon_interval_min, summon_interval * 0.6)
+	if not _aroused:
+		_aroused = true
+	if not _roar_done:
+		_roar_done = true
+		_play_roar(m)
+
+
 ## BOSS 召喚（第一段）：播 Summon 動畫＋音效，召喚體先暫存，
 ## 動畫進行 0.8s 後才落地（_release_summons）。測試可直接呼叫本函數。
-func _begin_summon(m: MonsterAI) -> void:
+func _begin_summon(m: MonsterAI) -> bool:
 	if summon_scene == null:
-		return
+		return false
+	# 存活上限防刷屏（僅狂暴後生效——未狂暴照常召喚）：場上怪（含分批佇列）
+	# 已達上限就站著不召喚。回傳 true＝被擋（舊呼叫者忽略返回值不受影響）
+	if _enraged and _field_enemies() >= summon_cap:
+		return true
 	_summon_active = true
 	_summon_due = 0.8
 	_summon_pending.clear()
@@ -227,6 +270,7 @@ func _begin_summon(m: MonsterAI) -> void:
 	Sfx.play_at(&"boss_summon", m.global_position, -2.0)
 	# 兜底：動畫事件沒到也在 3 秒後解鎖（ Summon 動畫約 2.4s）
 	_atk_timer = _SUMMON_FALLBACK
+	return false
 
 
 ## 召喚體出場動畫輪詢：anim 由 ModelHost call_deferred 掛入，落地當幀拿不到；

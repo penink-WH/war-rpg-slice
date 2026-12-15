@@ -18,6 +18,7 @@ var _settings_shot := false
 var _pause_shot := false
 var _keep_monsters := false
 var _boss_framing := false
+var _enrage_shot := false
 var _summon_shot := false
 var _result_shot := false
 var _roar_shot := false
@@ -75,6 +76,12 @@ func _enter_tree() -> void:
 			# BOSS 驗收用：保留怪物、把玩家傳送到 BOSS 前方構圖（避免追擊怪貼臉）
 			_keep_monsters = true
 			_boss_framing = true
+		elif args[i] == "--enrage-shot":
+			# iter-24 驗收用：同 boss-shot 構圖，並把 BOSS 打到狂暴閾值下＋
+			# 補跑一次檢查，截「狂暴」HUD 與熾紅血條
+			_keep_monsters = true
+			_boss_framing = true
+			_enrage_shot = true
 		elif args[i] == "--summon-shot":
 			# iter-11 驗收用：觸發 BOSS 召喚，在召喚體落地＋塵爆貼花瞬間截圖
 			_keep_monsters = true
@@ -681,6 +688,17 @@ func _process(_delta: float) -> void:
 					# 胸腔裡（iter-10 實測貼臉），必須先加 shift 再沿正面方向推開。
 					player.global_position = bs.global_position + Vector3(0, 0.1, -3.4)
 					player.rotation.y = PI
+					if _enrage_shot:
+						# iter-24：打到狂暴閾值下並補跑檢查（take_damage 切 Hit
+						# 繞過 Main.update，同 enrage_test 的同步路徑）。玩家 3.4m
+						# 內 BOSS 的 _boss_fight 後續每幀自跑，旗標不會被清
+						var bst = bs.get_node_or_null("StateMachine/Main")
+						var st_max: float = float(bs.get("stats").max_hp)
+						bs.call("take_damage",
+							float(bs.get("hp")) - st_max * 0.35, null)
+						if bst != null:
+							bs.get_node("StateMachine").call("transition", &"Main")
+							bst.call("_check_enrage", bs)
 			# 只清怪物（hostile_monster 群組），保留聖物與道具讓截圖呈現完整場景。
 			# 不用 GameManager.clear_world_entities()——它連玩家一起清（是換場用的）
 			if not _keep_monsters:

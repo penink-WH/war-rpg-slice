@@ -82,6 +82,9 @@ summon_interval = 12.0
 summon_count = 2
 boss_patrol_radius = 2.0
 boss_activate_range = 10.0
+boss_enrage_frac = 0.4
+summon_interval_min = 6.0
+summon_cap = 7
 
 [node name="Hit" type="Node" parent="StateMachine"]
 script = ExtResource("5")
