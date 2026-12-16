@@ -10,11 +10,11 @@
 ## 視覺素材（狀態）
 | 素材 | Steam 規格 | 狀態 |
 |---|---|---|
-| 主视觉胶囊图 | 616x353 | 待做（可由遊戲截圖＋標題字合成） |
-| 横版胶囊图 | 460x215 | 待做 |
-| 竖版海报 | 374x448 | 待做 |
-| 页面背景图 | 1438x810 | 待做 |
-| 截图 x4 起 | 1920x1080 | 現有 logs/shots-iter8/*.png（1080p，需挑圖與裁切） |
+| 主视觉胶囊图 | 616x353 | `store/capsule_616x353.png`（screenshot_boss_slam 中心裁切＋標題字，tools/make_capsules.py） |
+| 横版胶囊图 | 460x215 | `store/capsule_460x215.png`（同上） |
+| 竖版海报 | 374x448 | `store/capsule_374x448.png`（同上） |
+| 页面背景图 | 1438x810 | `store/background_1438x810.png`（screenshot_mages 裁切） |
+| 截图 x4 起 | 1920x1080 | `store/screenshot_boss_slam.png`（BOSS 衝鋒定格）、`store/screenshot_base.png`（騎士＋遺蹟戰場）、`store/screenshot_mages.png`（法師包夾＋火球軌跡）、`store/screenshot_dodge.png`（翻滾塵爆＋火球環）皆 1920x1080 |
 | 宣传片 | mp4 | 待做（可用 WeftCut 錄遊戲＋剪輯） |
 
 ## 文案與分類

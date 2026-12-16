@@ -291,3 +291,19 @@
   WarRPGSlice.dmg 107MB，12-17 01:18 版，含 iter-29 改動）。
 - 現在時間已過 11:20 判定線之前的功能窗口？——未過：目前 01:20，
   依指令第 4 條提前進入凍結態：不再開新功能，只跑完整測試。
+
+## iter-31（12-17 02:10 store 素材全部就緒）
+- ScreenshotMode 新增 `--hide-hud`（逐幀釘 HUD CanvasLayer.visible=false，
+  實測踩雷：寫 _process 頭部會被截圖協程醒來前的程式碼蓋回、寫在
+  change_scene 之前對新場景無效 → 必須放 _process 尾部每幀強制）。
+- `--clean-bg` 擴充：環繞截圖隱外圈 props（>6.5m）＋協程釘機前舉
+  `_clean_near` 旗清「Props 直接子節點距離相機 <4m」的近景遮擋。
+  踩雷：遍歷全樹 <4m 會把漂浮聖物（盾/劍）和脚下墓碑一起隱掉變荒漠。
+- _snap 與環繞 shot_N 存檔統一加 Image.resize(1920,1080,LANCZOS)
+  （實測視窗 resize 釘不住 1809x1018）。
+- 產出：store/ 四張 1080p 乾淨截圖（boss_slam/base/mages/dodge，全無 HUD
+  無遮擋）＋ tools/make_capsules.py 合成 capsule 616x353/460x215/374x448
+  ＋背景 1438x810，全部目視驗過（構圖、標題字、無 HUD 殘影）。
+- STORE_ASSETS.md 狀態更新為實際檔案。
+- 驗證：--check-only 0 SCRIPT ERROR、run_tests 20/20 PASS（首輪 heal/slam
+  probe 偶發 node-freed 為清理競態噪音，複跑即全綠）。

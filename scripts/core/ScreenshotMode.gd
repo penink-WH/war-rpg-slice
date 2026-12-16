@@ -103,9 +103,19 @@ var _frozen: Array = []
 var _frozen_home := {}
 const MAX_SHOTS := 3
 const ANGLES := [0.0, PI * 0.66, PI * 1.33]
+## 截圖協程「擺好機位→await 兩幀→存檔」的視窗旗標：只在這個窗口清近景
+## 遮擋（協程自己舉旗，零時序假設）。實測踩雷：常態每幀清把玩家脚下
+## 內圈墓碑也隱了，角色踩空
+var _hide_hud := false
+var _clean_bg_store := false
+var _clean_near := false
 
 func _enter_tree() -> void:
 	var args := OS.get_cmdline_user_args()
+	if "--hide-hud" in args:
+		_hide_hud = true
+	if "--clean-bg" in args:
+		_clean_bg_store = true
 	for i in args.size():
 		if args[i] == "--shots-dir" and i + 1 < args.size():
 			_dir = args[i + 1]
@@ -920,6 +930,29 @@ func _process(_delta: float) -> void:
 					(bb4 as Node3D).rotation.y = atan2(
 							_slam_cam.global_position.x - (bb4 as Node3D).global_position.x,
 							_slam_cam.global_position.z - (bb4 as Node3D).global_position.z)
+	var _nn: Node = get_tree().current_scene
+	if _hide_hud and _nn != null:
+		var _hud: Node = _nn.get_node_or_null("HUD")
+		if _hud is CanvasLayer:
+			(_hud as CanvasLayer).visible = false
+		if _clean_bg_store and not _slam_shot:
+			var _props: Node3D = _nn.find_child("Props", true, false) as Node3D
+			if _props != null:
+				for _pc in _props.get_children():
+					if _pc is Node3D and (_pc as Node3D).global_position.length() > 6.5:
+						(_pc as Node3D).visible = false
+			# 近景遮擋在舉旗窗口清。實測踩雷兩條：①遍歷全樹 <4m 會把漂浮
+			# 聖物（盾/劍道具）一起隱掉，場景變荒漠；②協程醒來後才舉旗、
+			# 存檔幀來不及隱形。正解：只清 Props 直接子節點＋協程釘機前先
+			# 舉旗，這裡每幀補釘保持隱形
+			var _camh: Camera3D = get_viewport().get_camera_3d()
+			if _camh != null and _clean_near and _props != null:
+				for _pc2 in _props.get_children():
+					if _pc2 is Node3D and not (_pc2.is_in_group("boss_warlord")
+							or _pc2.is_in_group("character")):
+						if (_pc2 as Node3D).global_position.distance_to(
+								_camh.global_position) < 4.0:
+							(_pc2 as Node3D).visible = false
 	_frames += 1
 	# ★ 截圖時機：等「環自身壽命」到 ≈0.28s（t≈0.4）。實測踩坑：real-time
 	# 截圖模式未鎖步進，「觸發後 3 幀」環才 0.05s——環太小拍不到。
@@ -1018,6 +1051,8 @@ func _process(_delta: float) -> void:
 			_dodge_shot = false
 			_dodge_input_nail = false
 			Input.action_release("move_right")
+			# 協程 await 醒來前舉旗：讓 _process 尾部的近景遮擋清理生效
+			_clean_near = true
 			_snap("dodge_trail.png")
 			await get_tree().create_timer(0.4).timeout
 			get_tree().quit()
@@ -1413,11 +1448,20 @@ func _process(_delta: float) -> void:
 				await get_tree().process_frame
 				await get_tree().process_frame
 				var img2 := get_viewport().get_texture().get_image()
-				img2.save_png(_dir.path_join("shot_%d.png" % _shots))
+				if img2 != null:
+					if img2.get_width() != 1920 or img2.get_height() != 1080:
+						img2.resize(1920, 1080, Image.INTERPOLATE_LANCZOS)
+					img2.save_png(_dir.path_join("shot_%d.png" % _shots))
 				if _shots >= MAX_SHOTS:
 					get_tree().quit()
 				return
 		var pos := player.global_position + Vector3(sin(ang) * radius, height, cos(ang) * radius)
+		# ★ 近景遮擋要在釘機「之前」清：實測踩雷——協程 await 醒來後才舉旗，
+		# 但那时近景隱形要到下一幀 _process 才生效，存檔幀仍是遮擋版。
+		# 改在這裡先舉旗＋手動清一次（與 _process 尾部同一邏輯），釘機、
+		# 補渲染兩幀後近景已隱形
+		if _clean_bg_store and not _boss_framing:
+			_clean_near = true
 		# ★ 環繞截圖也要釘機（iter-19 修）：CameraRig 的 _physics_process
 		# 每物理幀把相機搬回玩家後方平視。await 的兩幀之間物理訊號可能先到
 		# （實測 shot_2/3 全被 rig 搶回成追擊貼臉視角）。正解：截圖窗口內
@@ -1431,6 +1475,8 @@ func _process(_delta: float) -> void:
 		cam.global_position = pos
 		cam.look_at(look_pt, Vector3.UP)
 		_shots += 1
+		# 舉旗：讓 _process 尾部清「離相機 <4m」的近景遮擋（隨機石柱常擋構圖）
+		_clean_near = true
 		await get_tree().process_frame
 		await get_tree().process_frame
 		cam.global_position = pos
@@ -1440,6 +1486,8 @@ func _process(_delta: float) -> void:
 		var vp14: Viewport = get_viewport()
 		var img: Image = vp14.get_texture().get_image() if vp14 != null else null
 		if img != null:
+			if img.get_width() != 1920 or img.get_height() != 1080:
+				img.resize(1920, 1080, Image.INTERPOLATE_LANCZOS)
 			img.save_png(_dir.path_join("shot_%d.png" % _shots))
 		if rig3 != null and rig3.has_method("_physics_process"):
 			rig3.set_physics_process(rig_was_on)
@@ -1570,4 +1618,8 @@ func _snap(name_s: String) -> void:
 	var img := vp.get_texture().get_image()
 	if img == null:
 		return
+	# store 規格：實測視窗 resize 釘不住（Godot 依螢幕縮放蓋回 1809x1018）
+	# → 存盤前把 backbuffer 縮放到精準 1920x1080（同 slam 存檔路徑教訓）
+	if img.get_width() != 1920 or img.get_height() != 1080:
+		img.resize(1920, 1080, Image.INTERPOLATE_LANCZOS)
 	img.save_png(_dir.path_join(name_s))
