@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>聖戰遺蹟 War RPG Slice｜官方網站</title>
+<meta name="description" content="奇幻中世紀魔法戰爭 3D RPG 垂直切片——斬擊、火球、無敵翻避，闖過骷髏競技場，奪回三件聖物。macOS 免費下載。">
+<meta property="og:title" content="聖戰遺蹟 War RPG Slice">
+<meta property="og:description" content="奇幻中世紀魔法戰爭 3D RPG 垂直切片。macOS 免費下載。">
+<meta property="og:image" content="img/capsule_616x353.png">
+<style>
+:root{
+  --ink:#1c1410; --sand:#c9a876; --sand-dark:#8a6f4d; --gold:#e8c66a;
+  --paper:#f3ead8; --stone:#3a3230;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  background:var(--ink); color:var(--paper); line-height:1.7;
+}
+.hero{
+  position:relative; min-height:88vh; display:flex; flex-direction:column;
+  justify-content:center; align-items:center; text-align:center;
+  background:url("img/background_1438x810.png") center/cover no-repeat;
+  padding:8vh 6vw;
+}
+.hero::before{
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(180deg,rgba(28,20,16,.55) 0%,rgba(28,20,16,.25) 45%,rgba(28,20,16,.92) 100%);
+}
+.hero>*{position:relative}
+.hero h1{
+  font-size:clamp(3rem,9vw,6.5rem); letter-spacing:.18em; font-weight:800;
+  color:var(--gold); text-shadow:0 4px 24px rgba(0,0,0,.8),0 1px 0 #6b4f1d;
+}
+.hero .sub{
+  font-size:clamp(1rem,2.4vw,1.6rem); letter-spacing:.5em; margin:.4em 0 1.4em;
+  color:var(--paper); text-transform:uppercase; text-shadow:0 2px 12px rgba(0,0,0,.9);
+}
+.hero .tag{
+  max-width:46rem; font-size:clamp(1rem,2vw,1.25rem);
+  text-shadow:0 2px 10px rgba(0,0,0,.9);
+}
+.btns{margin-top:2.6rem; display:flex; gap:1rem; flex-wrap:wrap; justify-content:center}
+.btn{
+  display:inline-block; padding:.9em 2.4em; border-radius:.5em; font-size:1.1rem;
+  font-weight:700; text-decoration:none; letter-spacing:.08em; transition:transform .15s;
+}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{background:var(--gold); color:var(--ink)}
+.btn-ghost{border:2px solid var(--gold); color:var(--gold)}
+section{max-width:72rem; margin:0 auto; padding:6rem 6vw 2rem}
+h2{
+  font-size:2rem; letter-spacing:.14em; color:var(--gold); margin-bottom:1.2rem;
+  border-left:.35em solid var(--sand-dark); padding-left:.8em;
+}
+.feats{display:grid; grid-template-columns:repeat(auto-fit,minmax(15rem,1fr)); gap:1.4rem; margin-top:1.6rem}
+.feat{background:#282019; border:1px solid #443629; border-radius:.7em; padding:1.4em 1.5em}
+.feat h3{color:var(--sand); font-size:1.15rem; margin-bottom:.4em; letter-spacing:.06em}
+.feat p{color:#cbb997; font-size:.95rem}
+.shots{display:grid; grid-template-columns:repeat(auto-fit,minmax(21rem,1fr)); gap:1.2rem; margin-top:1.6rem}
+.shots figure{background:#282019; border:1px solid #443629; border-radius:.7em; overflow:hidden}
+.shots img{width:100%; display:block; aspect-ratio:16/9; object-fit:cover}
+.shots figcaption{padding:.7em 1em; font-size:.9rem; color:#cbb997}
+.dl{background:#282019; border:1px solid #443629; border-radius:.9em; padding:2.4rem; margin-top:1.6rem; text-align:center}
+.dl .note{font-size:.9rem; color:#a08c6a; margin-top:1.2rem}
+footer{
+  margin-top:6rem; padding:2.6rem 6vw 3rem; text-align:center;
+  border-top:1px solid #3a3025; color:#8a7a5e; font-size:.9rem;
+}
+footer a{color:var(--sand)}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>聖戰遺蹟</h1>
+  <p class="sub">War RPG Slice</p>
+  <p class="tag">一座被廢墟環繞的古代競技場，骷髏軍團佔據了聖物。<br>
+  扮演騎士，以近戰斬擊、火焰法術與時機翻避突入重圍。</p>
+  <div class="btns">
+    <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.1.0/WarRPGSlice.dmg">下載 DMG（macOS）</a>
+    <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.1.0">所有下載</a>
+  </div>
+</div>
+
+<section>
+  <h2>遊戲特色</h2>
+  <div class="feats">
+    <div class="feat"><h3>三招式戰鬥</h3><p>近戰斬擊、火焰法術、無敵翻避——以時機判斷為核心的轻量動作系統。</p></div>
+    <div class="feat"><h3>兩種魔物 AI</h3><p>近戰骷髏群起圍攻、遠程法師火球包夾，外加骷髏王 BOSS 戰。</p></div>
+    <div class="feat"><h3>聖物競技場</h3><p>一張可自由漫遊的戰場，奪回三件聖物開啟競技之門。</p></div>
+    <div class="feat"><h3>存檔與結算</h3><p>完整的存檔／讀檔、設定選單與勝負結算畫面。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>遊戲截圖</h2>
+  <div class="shots">
+    <figure><img src="img/screenshot_boss_slam.png" alt="BOSS 衝鋒定格" loading="lazy"><figcaption>競技之王向騎士發起衝鋒</figcaption></figure>
+    <figure><img src="img/screenshot_base.png" alt="騎士與遺蹟戰場" loading="lazy"><figcaption>騎士踏入骷髏盤據的遺蹟</figcaption></figure>
+    <figure><img src="img/screenshot_mages.png" alt="法師包夾與火球" loading="lazy"><figcaption>法師的火球劃過戰場</figcaption></figure>
+    <figure><img src="img/screenshot_dodge.png" alt="翻滾塵爆" loading="lazy"><figcaption>無敵翻避——塵爆中穿越火網</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>下載</h2>
+  <div class="dl">
+    <p>垂直切片 v0.1.0｜macOS（Apple Silicon）｜免費</p>
+    <div class="btns">
+      <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.1.0/WarRPGSlice.dmg">WarRPGSlice.dmg（102 MB）</a>
+      <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.1.0/WarRPG.zip">WarRPG.zip（97 MB）</a>
+    </div>
+    <p class="note">本機建置未簽章：首次開啟請對 App 按右鍵 →「開來」→「仍要開啟」。</p>
+  </div>
+</section>
+
+<footer>
+  聖戰遺蹟 War RPG Slice｜Godot 4.8 製作｜
+  <a href="https://github.com/penink-WH/war-rpg-slice">GitHub</a>｜
+  素材授權見專案 CREDITS_LICENSES.md
+</footer>
+
+</body>
+</html>

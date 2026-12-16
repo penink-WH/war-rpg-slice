@@ -69,3 +69,14 @@ godot --path . -- --shots-dir logs/shots --settings-shot
 - 未公證：其他機器首次開啟需右鍵開啟或 `xattr -dr com.apple.quarantine`。
 - 音效為程序化合成（原型用），正式版可換商業音庫（授權同檔維護）。
 - 怪物死亡屍體 2 秒後移除（垂直切片取捨，非物理屍體）。
+
+## 交付物（v0.1.0）
+- 官網：https://war-rpg-slice.pages.dev （原始碼 `site/`，部署
+  `~/.local/bin/cf-pages-deploy.sh site war-rpg-slice`）
+- GitHub Releases v0.1.0：`WarRPGSlice.dmg`（102 MB）＋ `WarRPG.zip`（97 MB）
+  https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.1.0
+- Steam 商店素材：`store/`（四張 1080p 截圖、capsule 616x353／460x215／
+  374x448、背景 1438x810），合成器 `tools/make_capsules.py`，清單見
+  `STORE_ASSETS.md`。乾淨截圖重拍：
+  `godot --path . -- --hide-hud --clean-bg --shots-dir <dir>`
+  （`--slam-shot`／`--dodge-shot` 可拍 BOSS 衝鋒與翻滾特寫）。

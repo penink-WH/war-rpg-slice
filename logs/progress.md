@@ -307,3 +307,15 @@
 - STORE_ASSETS.md 狀態更新為實際檔案。
 - 驗證：--check-only 0 SCRIPT ERROR、run_tests 20/20 PASS（首輪 heal/slam
   probe 偶發 node-freed 為清理競態噪音，複跑即全綠）。
+
+## iter-32（12-17 02:40 交付收尾——Release＋官網＋最終報告）
+- GitHub：repo penink-WH/war-rpg-slice 推上 main；`gh release create v0.1.0`
+  上傳 WarRPG.zip／WarRPGSlice.dmg，實測 Range GET 206 可下載。
+  踩雷：repo 原為 private，未登入 curl 全 404 → 改 public 後正常。
+  另 SSH remote host key 驗證失敗 → remote 改 https＋gh auth setup-git。
+- 官網 site/（純靜態：hero＋特色＋四截圖＋下載鈕）部署
+  war-rpg-slice.pages.dev，brow 截圖目視驗收（首輪抓到「Skeleton 王」
+  錯字 → 修為「骷髏王」重部署）。
+  踩雷：新 pages.dev 網域本機 DNS（192.168.1.1）NXDOMAIN，
+  `dscacheutil -flushcache` 後恢復。
+- README_BUILD.md 補交付物章節；寫 logs/FINAL_REPORT.md。
