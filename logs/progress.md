@@ -283,3 +283,11 @@
   exit=0 每跑必出圖。
 - 產出：store/screenshot_boss_slam.png（1920x1080，store 四圖之一）。
 - project.godot 預設視窗 1280x720 → 1920x1080。
+
+## iter-30（12-17 01:20 凍結前巡視）
+- `--check-only` 抓到 shot_N 存檔在 headless 下 `save_png on null`（3 次噴錯）
+  → 補 null 防呆（同 _snap 教訓）。修後 check-only 0 SCRIPT ERROR。
+- 完整測試 20/20 PASS。macOS 封裝已重建（WarRPG.zip 98.8MB、
+  WarRPGSlice.dmg 107MB，12-17 01:18 版，含 iter-29 改動）。
+- 現在時間已過 11:20 判定線之前的功能窗口？——未過：目前 01:20，
+  依指令第 4 條提前進入凍結態：不再開新功能，只跑完整測試。
