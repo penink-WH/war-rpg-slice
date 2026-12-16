@@ -1435,8 +1435,12 @@ func _process(_delta: float) -> void:
 		await get_tree().process_frame
 		cam.global_position = pos
 		cam.look_at(look_pt, Vector3.UP)
-		var img := get_viewport().get_texture().get_image()
-		img.save_png(_dir.path_join("shot_%d.png" % _shots))
+		# headless（--check-only／--script）下 backbuffer 是 null——防呆：
+		# null 直接放棄這張（既有 _snap() 同款教訓，實測 --check-only 噴錯）
+		var vp14: Viewport = get_viewport()
+		var img: Image = vp14.get_texture().get_image() if vp14 != null else null
+		if img != null:
+			img.save_png(_dir.path_join("shot_%d.png" % _shots))
 		if rig3 != null and rig3.has_method("_physics_process"):
 			rig3.set_physics_process(rig_was_on)
 		if _shots >= MAX_SHOTS:
