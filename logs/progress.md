@@ -262,3 +262,11 @@
 
 ### 下輪待辦（iter-28）
 - （待規劃：整體 polish 巡視／README_BUILD 與 store 素材清單收尾、BOSS 技能再一種）
+
+## iter-28：BOSS 衝鋒技能 charge（2026-12-16）
+- 詳見 `logs/iteration-28.md`。驗證鏈全過：import 0 錯 → slam_probe 單測 PASS → **run_tests.sh 20/20 全 PASS**（第 21 個測試檔 slam_test：殺小怪空場→風筝位自然起衝→撞擊傷害量級×1.5→前進＋冷卻武裝→鎖定期擋二次衝鋒，全程走正式觸發路徑不调私有函式）。
+- 新增：`BoneWarlord.tscn` charge 系 @export（range 6／cooldown 8／damage_mult 1.5，唯一數值來源）；`MonsterStates` `_begin_charge/_update_charge/_end_charge`——chase 分支 `dist ≥ charge_range` 且計時好才起衝（近身混戰永不插隊旋擊）、鎖向直線前撲不拐彎、正面 100° 扇形重複判定每目標每次只中一次、呼嘯 SFX＋鏡頭微震預警；`ScreenshotMode --slam-shot`；`tools/run_tests.sh`（全套 perl alarm 180s 硬上限）＋`run_until_1730.sh` 掛機迴圈。
+- 關鍵雷（必讀）：**`clear_world_entities()` 連 BOSS 一起 queue_free（hostile_monster 群組含 BOSS）——測試「留 BOSS 清小怪」的正解是小怪 `take_damage(99999)` 走正式死亡鏈＋聖物留場擋 `_check_victory` 自勝**；**對 freed 物件存取一次＝previously freed 每幀噴錯刷爆 log 協程無聲掛死（本測卡 19h 根因），跨幀引用每幀先验 is_instance_valid 失效立即 fail+quit**；**把怪搬 500m 高空驅逐＝自由落體爆衝沿碰撞链把 BOSS 拖到 y=-1300；留原地 freeze 又擋 chase——三條空場路只有殺小怪可行**；**headless 物理 ~125Hz vs 60Hz 設定 → 重力放大约 2 倍，水平化測試檯每幀釘 y＋velocity.y=0**；**風筝位要每幀沿 BOSS→玩家動態外推（固定座標會变成「站身後」反轉 chase；站進 attack_range 永久站樁永不起衝）**；**BOSS 任何一幀判定脫戰就翻臉巡場漂流，測試每幀重設 _aroused**；**佈位用 spawn 錨點常量：BOSS 巡場站上斷牆碰撞體時「當前位置＋7.5m」落在牆裡 chase 沿牆滑 700m**；**run_tests.sh 清單只能列啟動器，extends Node 的 *_test.gd 直接 --script 必噴 doesn't inherit from SceneTree**。
+
+### 下輪待辦（iter-29／收斂期）
+- 整體 polish 巡視＋README_BUILD 與 store 素材清單收尾（膠囊圖/海報/背景由遊戲截圖合成）；11:30 後凍結功能、重新 export＋截圖＋部署。

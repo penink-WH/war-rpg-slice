@@ -85,6 +85,11 @@ boss_activate_range = 10.0
 boss_enrage_frac = 0.4
 summon_interval_min = 6.0
 summon_cap = 7
+charge_range = 6.0
+charge_cooldown = 8.0
+charge_speed = 10.0
+charge_duration = 0.75
+charge_damage_mult = 1.5
 
 [node name="Hit" type="Node" parent="StateMachine"]
 script = ExtResource("5")

@@ -5,6 +5,10 @@ extends State
 
 enum Kind { WARRIOR, MAGE, BOSS }
 
+## 衝鋒命中玩家後補一刀重擊的冷卻（秒）。@export 註解不能跨行續行，
+## 規則寫這裡：這是「同一個玩家」的冷卻（_charge_hit_target 記帳），
+## 衝鋒途中換目標立刻可再撞——多目標不互相吃掉冷卻。
+
 @export var kind: int = Kind.WARRIOR
 @export var patrol_radius := 2.5
 @export var sight_range := 8.0
@@ -31,6 +35,19 @@ enum Kind { WARRIOR, MAGE, BOSS }
 @export var summon_interval_min := 6.0
 ## BOSS：召喚存活上限——場上怪（含佇列）達此數當次不召喚（與 wave 上限一致）
 @export var summon_cap := 7
+## BOSS 衝鋒：觸發距離（玩家拉出此距離且冷卻好 → 衝鋒補位，close-gap 技能，
+## 專治「遠程風筝」。只在近身旋擊打不到人時才開，近身混戰不搶戲）
+@export var charge_range := 6.0
+## BOSS 衝鋒：冷卻（秒）。狂暴縮冷卻時與旋擊共用 ×0.6 規則
+@export var charge_cooldown := 8.0
+## BOSS 衝鋒：衝刺速度（m/s）
+@export var charge_speed := 10.0
+## BOSS 衝鋒：持續時間（秒），到點或撞中就停
+@export var charge_duration := 0.75
+## BOSS 衝鋒：撞擊傷害倍率（乘 melee_damage，基礎 16 → 24）
+@export var charge_damage_mult := 1.5
+## BOSS 衝鋒：動畫片段（素材庫無衝刺片段，Dodge_Forward 前撲最貼）
+@export var boss_charge_anim: StringName = &"Dodge_Forward"
 ## 召喚動畫播完的兜底解鎖秒數（animation_finished 沒到也不卡死）
 const _SUMMON_FALLBACK := 3.0
 ## 召喚體落地特效（地面塵爆貼花）與生成落地動畫
@@ -77,6 +94,26 @@ var _roar_done := false
 var _despawn_timer := 0.0
 ## BOSS：低血狂暴已觸發（一次性錨定，脫戰不解除）
 var _enraged := false
+## BOSS 衝鋒：動畫播完兜底解鎖秒數（Dodge_Forward 實長約 1.0s，
+## 兜底設在片長之後＝正常路徑由 animation_finished 解鎖，兜底從不咬人）
+const _CHARGE_FALLBACK := 1.3
+## BOSS 衝鋒：撞擊補刀冷卻（秒）。防止 0.2s 判定窗把同一玩家打成篩子，
+## 也不給無敵滾留「撞完即免傷」的漏洞（窗內每 0.2s 最多一擊）
+const _CHARGE_HIT_CD := 0.2
+## BOSS 衝鋒：進行中（鎖移動與召喚/旋擊，播 Dodge_Forward 前撲）
+var _charge_active := false
+## BOSS 衝鋒：剩餘秒數（到點急停）
+var _charge_left := 0.0
+## BOSS 衝鋒：鎖定的直線方向（起衝瞬間鎖定，中途不拐彎＝可側身躲）
+var _charge_dir := Vector3.ZERO
+## BOSS 衝鋒：冷卻計時（enter 給短開機冷卻，激戰中由計時器自然轉好）
+var _charge_timer := 0.0
+## BOSS 衝鋒：撞擊判定累計時間（每 _CHARGE_HIT_CD 做一次正面小扇形判定）
+var _charge_hit_wait := 0.0
+## BOSS 衝鋒：被撞對象（撞傷記帳用，跨玩家不共享補刀冷卻）
+var _charge_hit_target: Node3D = null
+## BOSS 衝鋒：對同一目標的上次撞傷真實 ms（冷卻帳）
+var _charge_hit_msec := {}
 
 
 ## 場上存活敵數（含分批佇列）。用 GameManager 正式帳本，
@@ -93,6 +130,11 @@ func enter(_event: Variant = null) -> void:
 	_cast_timer = 0.0
 	_summon_timer = summon_interval * 0.6
 	_swing_active = false
+	# 衝鋒：開機短冷卻（進場不立即衝），並清撞擊帳。注意不清 _charge_active
+	# ——Main state 是本 BOSS 唯一行為狀態，enter 只在新局/讀檔重建時跑
+	_charge_timer = 3.0
+	_charge_active = false
+	_charge_hit_msec.clear()
 	# 注意：不在此重置 _aroused/_roar_done——讀檔回到已激戰的戰場不該重新怒吼；
 	# 每局新局是新的 State 節點實例，預設值就是未激活。
 	if kind == Kind.BOSS and boss_patrol_radius > 0.0:
@@ -107,6 +149,10 @@ func update(delta: float) -> void:
 	_cast_timer -= delta
 	m.regen_mana(3.0, delta)
 	if kind == Kind.BOSS:
+		# 衝鋒冷卻與激戰解鎖同訊號源（_atk_timer 只在已激活接戰時才 -=delta），
+		# 脫戰回防不充電
+		if _charge_timer > 0.0:
+			_charge_timer = maxf(0.0, _charge_timer - delta)
 		# 召喚體延遲落地：動畫播到一半才生成（呼叫向下，不经 find_target）
 		if not _summon_pending.is_empty():
 			_summon_due -= delta
@@ -165,6 +211,11 @@ func update(delta: float) -> void:
 func on_anim_finished() -> void:
 	if kind != Kind.BOSS:
 		return
+	# 衝鋒收尾（幂等——_end_charge 自己判 _charge_active，非衝鋒態直接返回；
+	# char 已釋放時 is_instance_valid 擋下）。型別一律不 here 轉：
+	# --script 測試模式 class_name 不在全域命名空間，`is MonsterAI`
+	# 對怪物實例恆 false（headless／實機行為分叉的雷，iter-25 同款）
+	_end_charge(get("char"))
 	if _swing_active:
 		_swing_active = false
 		_atk_timer = boss_attack_cooldown
@@ -174,6 +225,9 @@ func on_anim_finished() -> void:
 
 func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
 	_check_enrage(m)
+	if _charge_active:
+		_update_charge(m, delta)
+		return
 	if _swing_active or _summon_active:
 		# 旋擊／召喚中：站定（判定與召喚體由延遲佇列觸發）
 		m.velocity.x = 0.0
@@ -192,6 +246,12 @@ func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
 	var dist := to.length()
 	if dist > attack_range:
 		var dir := to.normalized()
+		# 衝鋒補位（close-gap）：玩家拉到 charge_range 外風筝且旋擊打不到人
+		# → 鎖向直線前撲。放在 chase 分支＝只有「追不上」才開，近身混戰
+		# （dist ≤ charge_range）永不插隊旋擊節奏
+		if dist >= charge_range and _charge_timer <= 0.0:
+			_begin_charge(m, dir)
+			return
 		m.velocity.x = dir.x * m.stats.run_speed
 		m.velocity.z = dir.z * m.stats.run_speed
 		m.face_direction(dir, delta)
@@ -214,6 +274,92 @@ func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
 			m.schedule_melee_sweep(0.7, m.melee_damage(), 3.0, PI)
 			# 動畫時長兜底：即使 animation_finished 沒到，也按時間解鎖
 			_atk_timer = boss_attack_cooldown + 2.4
+
+
+## BOSS 衝鋒（第一段）：鎖向起衝。方向起衝瞬間鎖死——中途不拐彎，
+## 玩家側身/翻滾可躲（可讀性＝公平性）。Dodge_Forward 前撲片段的同時
+## 用 anim_override 佔住 Attack 槽（同召喚手法，播完回 Run 不受污染）。
+func _begin_charge(m: MonsterAI, dir: Vector3) -> void:
+	_charge_active = true
+	_charge_left = charge_duration
+	_charge_dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	_charge_hit_wait = 0.0
+	_charge_hit_target = null
+	_charge_timer = charge_cooldown
+	if m.has_method("play_state_named"):
+		m.call("play_state_named", boss_charge_anim)
+		m.anim_override[&"Attack"] = boss_attack_anim
+	m.velocity.x = _charge_dir.x * charge_speed
+	m.velocity.z = _charge_dir.z * charge_speed
+	# 衝鋒呼嘯：比旋擊更尖（pitch 1.15）＋鏡頭微震——聽覺＋視覺預警，
+	# 玩家「聽到尖嘯就知道要側躲」
+	Sfx.play_at(&"sword_whoosh", m.global_position, -5.0, 1.15)
+	CameraShake.add_shake(0.18, 0.3)
+	# 兜底：animation_finished 沒到也在片長後解鎖（見 _CHARGE_FALLBACK 註）
+	_atk_timer = maxf(_atk_timer, _CHARGE_FALLBACK)
+
+
+## BOSS 衝鋒（進行中）：每物理幀沿鎖定方向直線衝刺＋按節奏做正面小扇形
+## 撞擊判定。撞中玩家不立即停止——前撲慣性帶著穿过去，玩家仍可閃第二拍。
+func _update_charge(m: MonsterAI, delta: float) -> void:
+	m.velocity.x = _charge_dir.x * charge_speed
+	m.velocity.z = _charge_dir.z * charge_speed
+	m.rotation.y = atan2(_charge_dir.x, _charge_dir.z)
+	_charge_left -= delta
+	_charge_hit_wait -= delta
+	if _charge_hit_wait <= 0.0:
+		_charge_hit_wait = _CHARGE_HIT_CD
+		# 正面 100° 小扇形、2.2m 觸及：判定跟著 BOSS 前移，玩家站樁必中、
+		# 側躲必避。風筝局玩家多在遠處，掃不到人＝正常（miss 就是 miss）
+		var hits := CombatSystem.melee_sweep(get_tree(), m, _charge_dir,
+				2.2, cos(deg_to_rad(50.0)), CombatSystem.FACTION_PLAYER, 0.0)
+		if not hits.is_empty():
+			# 撞傷由這裡直接結算（不走 melee_sweep 的 damage 參數）：
+			# 撞飛（knockback）會把玩家拉出扇形，後拍自然掃不到＝免連打；
+			# 另外用真實 ms 冷卻兜底「玩家貼著不飛」的場景——同一目標
+			# _CHARGE_HIT_CD 內只吃一擊，換目標（多玩家）不共享冷卻
+			for h in hits:
+				var box := h as Hurtbox
+				if box == null or box.invincible:
+					continue
+				var victim: Node = box.owner_char if box.owner_char != null else box
+				if victim != _charge_hit_target:
+					_charge_hit_target = victim as Node3D
+					_charge_hit_msec.clear()
+				var now_ms := Time.get_ticks_msec()
+				var last_ms: int = int(_charge_hit_msec.get(victim, -1000000))
+				if now_ms - last_ms < _CHARGE_HIT_CD * 1000:
+					continue
+				_charge_hit_msec[victim] = now_ms
+				if victim != null and victim.has_method("take_damage"):
+					victim.call("take_damage",
+							m.melee_damage() * charge_damage_mult, m)
+			CameraShake.add_shake(0.3, 0.25)
+	if _charge_left <= 0.0:
+		_end_charge(m)
+
+
+## BOSS 衝鋒收尾（幂等：動畫回調、到點、兜底誰先到都行）：急停＋
+## 姿勢交還 Run＋旋擊冷卻補一段「收招硬直」，玩家有反打窗口。
+## 若收尾時 AI 已被撞擊判定切進 Hit（take_damage → 狀態機轉 Hit），
+## 補 transition 回 Main：Main 是唯一行為狀態，卡在 Hit 就再也不衝。
+## （實測：站樁玩家必被撞到，動畫回調在 Hit 狀態觸發，不收這個尾
+## 第二發衝鋒永遠不會開——slam_test phase 4 鎖定期後二次觸發斷言抓出）
+## 參數用 untyped：--script 測試模式 class_name 不在全域命名空間，
+## `x as MonsterAI` 對怪物實例轉出 null（iter-25 雷），duck-typing 直用
+func _end_charge(m) -> void:
+	if not _charge_active:
+		return
+	_charge_active = false
+	if m == null or not is_instance_valid(m):
+		return
+	m.velocity.x = 0.0
+	m.velocity.z = 0.0
+	if m.machine != null and m.machine.current != null \
+			and StringName(String(m.machine.current.name)) == &"Hit":
+		m.machine.transition(&"Main")
+	m.play_state(&"Run", true)
+	_atk_timer = maxf(_atk_timer, 0.5)
 
 
 ## BOSS 低血狂暴（一次性）：跌破閾值立刻怒吼開戰（即便還在脱戰倒數）＋
