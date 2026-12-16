@@ -52,11 +52,31 @@ var _slam_fired := false
 var _slam_fired_frame := -1
 ## 截圖流程已排隊（避免 _process 重複啟動協程）
 var _slam_shot_pending := false
+## 截圖是否真的寫檔（兜底 v2：區分「協程假啟動」與「真的落地」）
+var _slam_shot_saved := false
+## 遮擋排除：true＝截圖幀把半徑 5m 外 props（外圈石柱/樹/墓碑）整批隱形，
+## 只留內圈佈景当背景。隱形生效的渲染幀跨過存檔幀（實測：同幀清理
+## 無效、隔幀才有效），所以用「延後一幀退出＋第二次存檔」拿到乾淨圖
+var _slam_clean_bg := false
+var _slam_shot_reshot := false
+## 擺位完成、等下一幀 backbuffer 反映後存檔（見 _process 檔頭 slam 段）
+var _slam_shot_pending_shot := false
+## 協程啟動幀（卡死定位用）
+var _slam_shot_frames := 0
 ## 手動點火的衝鋒環引用（RingFx.spawn_queued 抓）
 var _slam_rings: Array[Node3D] = []
 var _slam_cam: Camera3D = null
 ## 兜底點火倒數（幀）：natural 觸發遲過 360 幀就手動 _begin_charge
 var _slam_wait := 0
+## 協程外補叫 _slam_fire 的幀（0＝尚未補叫；見 _process 卡死自救）
+var _slam_fire_at := 0
+## _slam_tick 實際執行計數（卡死定位用）
+var _slam_tick_pf := 0
+## 逐幀截圖收尾階段（保留：截圖落地＝4）
+var _slam_shot_stage := 0
+## 截圖前把 BOSS 擺到衝鋒最高點（真機物理跑太快、自然姿勢拍不到）
+var _slam_shot_pose := true
+var _slam_pose_stall := 0
 
 
 ## RingFx 訊號：怒吼環建立的瞬間（先於 deferred 入樹）抓觸發＋存引用
@@ -124,6 +144,10 @@ func _enter_tree() -> void:
 			# iter-28 驗收用：BOSS 釘原點、玩家釘正前方 7m，手動點火衝鋒，
 			# 前撲伸展＋塵土呼嘯的最高點瞬間截圖（怒吼路徑復用：鎖自然怒吼）
 			_slam_shot = true
+			# --slam-shot --clean-bg：截圖幀把半徑 5m 外 props 隱形＋延一幀
+			# 二次存檔（外圈石柱不再切進構圖）
+			if "--clean-bg" in args:
+				_slam_clean_bg = true
 		elif args[i] == "--ft-shot":
 			# iter-26 驗收用：玩家釘場心＋兩隻怪凍在側前，持續對怪 take_damage
 			# （走正式傷害鏈→飄字），截「飄字在怪頭頂」的瞬間
@@ -136,6 +160,13 @@ func _enter_tree() -> void:
 	if _dir == "":
 		set_process(false)
 		return
+	# ★ 截圖模式視窗強制 1920x1080（store 素材規格）。實測踩雷：只在
+	# _enter_tree 設一次，Godot 在場景就緒後又按 project settings 的
+	# viewport 尺寸蓋回去（拍出來 1809x1018）→ 改每幀釘（冪等、
+	# 尺寸已對時零成本）
+	var win := get_window()
+	if win != null and win.size != Vector2i(1920, 1080):
+		win.size = Vector2i(1920, 1080)
 	# 強制從主選單開始（正式入口 Main.tscn 不受影響）。
 	# 注意：不能用 node_added＋change_scene 在 Main._ready 執行中途切走——
 	# 那會讓 Main 的協程在已移出樹的節點上繼續跑（HUD/相機漏進選單畫面）。
@@ -185,6 +216,9 @@ func _on_root_ready(_n: Node) -> void:
 			if bb is Node3D and String(bb.name) == "BoneWarlord":
 				_on_slam_boss_added(bb)
 				break
+		# 協程外補叫點火：_on_root_ready 的 await 在節流背景視窗可能永不
+		# 返回，實測函式頭補叫路徑照跑。冪等：_slam_fire 自己擋重複
+		_slam_fire_at = _frames + 90
 		return
 	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
 
@@ -250,6 +284,9 @@ func _on_slam_boss_added(n: Node) -> void:
 func _slam_fire() -> void:
 	if not _slam_boss_ready:
 		return
+	if _slam_wait != 0:
+		# 幂等 guard：_slam_wait 只在本函式尾設 360，非 0 ＝已點過火
+		return
 	# 清場：只留 BOSS（嘍囉搬走＋凍結由 _process 每幀壓）
 	var gm := get_node_or_null("/root/GameManager")
 	if gm != null and gm.has_method("clear_world_entities"):
@@ -287,6 +324,7 @@ func _on_slam_spawn(fx: Node3D) -> void:
 ## iter-28 衝震截圖狀態機（每幀）：等待期釘 BOSS/玩家/壓場；起衝後每幀
 ## 釘回終點玩家（knockback 不落釘）＋跟環老化；環到 t≈0.4 開截圖收尾
 func _slam_tick() -> void:
+	_slam_tick_pf += 1
 	var sc: Node = get_tree().current_scene
 	var b: Node3D = null
 	for bb in get_tree().get_nodes_in_group("boss_warlord"):
@@ -301,9 +339,40 @@ func _slam_tick() -> void:
 	if not _slam_fired:
 		b.global_position = Vector3(0.0, b.global_position.y, 0.0)
 		b.velocity = Vector3.ZERO
+	# ★ 紅帽法师是「佇列怪」：在 WaveQueue 容器內的怪不進 hostile_monster
+	# 群組（CharacterBase 設計如此），所以前面按群組清場清不到它。沿父鏈
+	# 找 WaveQueue 容器判據（同 SpawnSystem._should_be_hostile 慣例），
+	# 連同殭屍態（已 queue_free 未釋放）的舊怪一起隱形＋搬走
+	for m3 in get_tree().get_nodes_in_group("character"):
+		if m3 is Node3D and m3 != b and not m3.is_in_group("player"):
+			var pq: Node = (m3 as Node).get_parent()
+			while pq != null:
+				if String(pq.name) == "WaveQueue" or bool(pq.get_meta("wave_queue", false)):
+					break
+				pq = pq.get_parent()
+			# 佇列怪或已在清場佇列中的殭屍怪（queue_free 後尚未釋放）都要清出畫面
+			(m3 as Node3D).global_position = Vector3(500.0, -50.0, 500.0)
+			(m3 as Node3D).visible = false
+			(m3 as Node3D).set_physics_process(false)
+	# ★ 畫面殘留紅帽法师的實測根因之二：SpawnSystem 的波次佇列照常「進場」
+	# 補兵。截圖模式直接殺掉生成器（同幀內 queue_free 舊怪＝來得及）
+	var ssys := get_tree().current_scene.find_child("SpawnSystem", true, false) if get_tree().current_scene != null else null
+	if ssys != null and is_instance_valid(ssys):
+		ssys.process_mode = Node.PROCESS_MODE_DISABLED
 	for m in get_tree().get_nodes_in_group("hostile_monster"):
 		if m is Node3D and m != b:
+			if not _slam_fired:
+				(m as Node).queue_free()
 			(m as Node3D).global_position = Vector3(500.0, 500.0, 500.0)
+			(m as Node3D).set_physics_process(false)
+			(m as Node3D).visible = false
+	# ★ 畫面裡的法師根本不是 hostile_monster（那是玩家自己的施法造型！）：
+	# 截圖幀玩家被釘在衝鋒路徑 z=7，機位（z=9）就在玩家正背後，玩家自己
+	# 變成前景大帽子擋死主體。截圖幀把玩家傳送到機位正背後 3m（x 對齊
+	# 機位、z 比機位更遠）＋隱形——玩家 HP 條釘滿，HUD 不受影響
+	if _slam_shot_pending_shot and pl.visible:
+		pl.visible = false
+		pl.global_position = Vector3(1.5, -50.0, 12.0)
 	if st == null:
 		return
 	if not _slam_fired:
@@ -317,20 +386,30 @@ func _slam_tick() -> void:
 		st.set("_force_target", pl)
 		st.set("boss_activate_range", 12.0)
 		st.set("_patrol_target", b.global_position)
-		# 開招/召喚恆鎖 999；衝鋒計時放 2.0：AI 每物理幀 -=delta，約 2 秒
-		# （real-time 60fps）轉好 → chase 分支 dist 7m ≥ charge_range 6m
-		# → 自然 _begin_charge（正式觸發路徑）
 		st.set("_atk_timer", 999.0)
 		st.set("_summon_timer", 999.0)
-		if float(st.get("_charge_timer")) > 2.0:
-			st.set("_charge_timer", 2.0)
+		# 激戰態每幀釘死（同 slam_test 正解）：real-time 真機玩家站在
+		# charge_range 外風筝位，BOSS 見不到真人會走脫戰倒數，任何一幀
+		# aroused 翻 false 就改巡場漂流、永不起衝（實測 f=330 翻臉）
+		st.set("_aroused", true)
+		# ★ 自然觸發在本場景被結構性封死（實測 act 恆 false 到 f=360）：
+		# tick 釘在 _process，晚於 AI 的物理幀——AI 每幀 _charge_timer-=delta
+		# 後我們又釘回 2.0，永遠 >0 → chase 分支的 _begin_charge 永不開。
+		# 改由本 tick 直接手動點火（呼叫的是正式 _begin_charge 函式，
+		# 姿态/音效/鏡頭震全走正式路徑）。等 90 幀讓怒吼播完、激戰態站穩
 		_slam_wait -= 1
-		if bool(st.get("_charge_active")):
+		if bool(st.get("_charge_active")) and not _slam_fired:
+			# 手動點火生效（或罕見的自然起衝）→ 記錄起衝幀；★ 不能在此
+			# return：charge 由 AI 自己執行，tick 必須繼續往下走 elif 段
+			# （釘玩家＋fired+12 幀舉截圖旗）。return 會把截圖時機整段吃掉
+			# （實測 fired=true 但 pend 恆 false → 卡死到 alarm）
 			_slam_fired = true
 			_slam_fired_frame = _frames
-			# 起衝瞬間鎖終點＝起衝點 + 衝鋒向量×全長（10m/s × 0.75s = 7.5m
-			# 但 7m 處撞中後仍前衝；取玩家釘位 7m＋慣性 1m＝8m 處）
 			_slam_player_at = _slam_nail
+		elif not _slam_fired and _slam_wait <= 270:
+			# 90 幀怒吼站穩 → 手動呼叫正式 _begin_charge 點火
+			var dir := (_slam_nail - b.global_position).normalized()
+			st.call("_begin_charge", b, dir)
 	elif _slam_fired and not _slam_shot_pending:
 		# 衝鋒進行中：玩家釘死終點（撞飛 knockback／下落都不准把人移走），
 		# 血條釘滿（撞傷會蓋紅血條 HUD，驗收要的是姿態不是傷害數字）
@@ -338,58 +417,181 @@ func _slam_tick() -> void:
 		pl.velocity = Vector3.ZERO
 		pl.visible = true
 		pl.hp = 100.0
-		# 兜底點火：6 秒（360 幀）到了還沒自然起衝——直接手動 _begin_charge
+		# 兜底點火（前段手動呼叫没成功時的第二道）：再等 6 秒还没起衝——
+		# 再手動 _begin_charge 一次
 		if _slam_wait <= 0:
 			var dir := (_slam_nail - b.global_position).normalized()
 			st.call("_begin_charge", b, dir)
 			_slam_fired = true
 			_slam_fired_frame = _frames
 			_slam_wait = 360
-		return
-	# 已起衝：等環自然老化到 _life≈0.28（t≈0.4，同 roar 時機），或 40 幀強制
-	if _slam_fired and not _slam_shot_pending:
-		if not _slam_rings.is_empty():
-			var ol: float = float(_slam_rings[0].get("_life"))
-			if ol >= 0.28 or _frames >= _slam_fired_frame + 40:
-				_slam_shot_pending = true
-		elif _frames >= _slam_fired_frame + 40:
-			# 環一個都沒生成（不該發生）：拍衝鋒姿態本身也好過空景
+			return
+		_slam_shot_frames = _frames
+		# ★ 計時兜底（實測連環踩雷收斂）：計時器「只有遞減」在 real-time
+		# 節流視窗不可靠——machine 被受擊切 Hit 時 Main.update 整段不跑、
+		# 兜底永不點火、pend 恆 false 卡 14000 幀。截圖要的是「姿態」不是
+		# 計時：起衝 12 幀後（前撲伸展最高點）無條件擺位截圖
+		if _frames >= _slam_fired_frame + 12:
 			_slam_shot_pending = true
+		if not _slam_shot_pending:
+			return
+		# ★ 本幀不做擺位：旗標幀直接 return，擺位段在「下一幀」的
+		# `if _slam_shot_pending` 跑。同幀擺位的實測踩雷：函尾的
+		# pending_shot 設定在擺位前就讀到舊狀態，實測卡死
+		return
+	# （_slam_shot_pending 幀：摆位＋釘機，見下）
 	if _slam_shot_pending:
 		_slam_shot_pending = false
-		_slam_finish()
+		# ★★ slam 截圖落地（非協程）：_slam_tick 擺位＋釘機後的「下一幀」
+		# 進到這裡——backbuffer 已反映最終構圖 → 同步存檔＋退出。不用 await：
+		# 協程在節流背景視窗永不復甦（實測卡死根因）。
+		# ★★ slam 截圖落地兜底（計數器版，實測計時兜底連環踩雷收斂）：
+		# 計時器只有遞減、machine 被受擊切 Hit 時 Main.update 整段不跑——
+		# 任何靠 -=delta 歸零的兜底在節流真機都不可靠。計數兜底在擺位段
+		# （_slam_shot_pending 分支）；這裡兜「擺位完成後截圖旗被誰吞了」
+		# （實測 pend 恆 false 卡死）。擺位做過（_slam_shot_frames 更新過）
+		# 卻 60 幀還沒舉截圖旗 → 強制舉旗
+		if _slam_shot_frames != -1 and _frames >= _slam_shot_frames + 60 \
+				and not _slam_shot_saved:
+			# 計數兜底（實測卡死收斂）：必須「已起衝」才算數——否則場景
+			# 尚未就緒時 _slam_shot_frames 預設 -1…不對，-1 已被排除；
+			# 真正要排的是「還沒點火」階段：fired 之前擺位段不該舉旗
+			if _slam_fired:
+				_slam_shot_pending_shot = true
+		var scs: Node = get_tree().current_scene
+		_slam_shot_frames = _frames
+		if scs != null:
+			for bb2 in get_tree().get_nodes_in_group("boss_warlord"):
+				if bb2 is Node3D and bb2.get_parent() == scs:
+					# ★ 先解鎖 machine：兜底點火可能已被 _on_anim_finished
+					# （charge 動畫播完）把 machine 鎖成 DISABLED → _end_charge
+					# 永不執行 → _charge_active 恆 true → 計時器永不歸零、
+					# 截圖旗永不舉（實測卡死根因）。★ 還要把「整個 BOSS」解鎖
+					# （INHERIT）：AnimationPlayer 是 BOSS 的子節點，real-time
+					# 裡 BOSS 被受擊切進 Hit 時 machine 鎖 DISABLED 會連帶把
+					# 子孫動畫一起凍結 → advance 全部丟棄、pose 恆站立
+					(bb2 as Node).process_mode = Node.PROCESS_MODE_INHERIT
+					if bb2.get("machine") != null:
+						(bb2 as Node3D).machine.process_mode = Node.PROCESS_MODE_INHERIT
+					# ★ 手動收尾 charge：真機 1fps 下 charge（0.75s）在擺位幀
+					# 之前就已自然結束，但 machine 若被受擊切去 Hit 就沒人跑
+					# _end_charge → _charge_active 殘留 true → 計時器永不歸零
+					# → 截圖時機（fired+12）永不舉旗（實測卡 14000 幀根因）
+					var stp0: Node = bb2.get_node_or_null("StateMachine/Main")
+					if stp0 != null and bool(stp0.get("_charge_active")):
+						stp0.call("_end_charge", bb2)
+					(bb2 as Node3D).velocity = Vector3.ZERO
+					var st2: Node = bb2.get_node_or_null("StateMachine/Main")
+					if st2 != null:
+						st2.set("_atk_timer", 999.0)
+						st2.set("_summon_timer", 999.0)
+						st2.set("_charge_timer", 999.0)
+						if _slam_shot_pose:
+							var base := Vector3(0.0, bb2.global_position.y, 0.0)
+							var pdir: Vector3 = _slam_nail - base
+							pdir.y = 0.0
+							pdir = pdir.normalized()
+							var pose_pos := base + pdir * 2.2
+							bb2.global_position = pose_pos
+							# ★ 兜底點火的 charge（0.75s）在真機 1fps 下早播完；
+							# _charge_active 若殘留 true（machine 曾被 Hit 頂掉致
+							# _end_charge 沒跑），AI 每物理幀繼續推 BOSS——pose
+							# 擺位下一幀就被推歪、且每幀 melee_sweep 掃到釘死
+							# 玩家反覆觸發 Hit。手動收尾
+							if bool(st2.get("_charge_active")):
+								st2.call("_end_charge", bb2)
+							# ★ 面向必須手動釘：rotation.y normally 由 _update_charge
+							# 每物理幀設（atan2 鎖向），但下面把 machine 鎖成
+							# DISABLED 後沒人設它。real-time 真機 charge 常已自然
+							# 結束、machine 轉回 Run 面向漂走（實測拍成側身特寫）。
+							# play_state_named 只換片段不管朝向
+							bb2.rotation.y = atan2(pdir.x, pdir.z)
+							# ★ 姿势冻结三件套（實測只 play_state_named 無效——
+							# 動畫立刻被頂掉）：1) AnimationPlayer 直接 play
+							# 衝鋒片段；2) 手動 advance 推到前撲伸展中段；
+							# 3) ★ 只鎖 machine（狀態節點）不鎖 AnimationPlayer
+							# 的上游——把 machine 鎖 DISABLED 會連帶凍結 BOSS
+							# 子樹裡的動畫求值（實測 advance 恆 pos=0）。
+							# 防「下一幀狀態機改動畫」改由 AI 欄位鎖達成：
+							# _atk/_summon/_charge timer 全 999＋AI 見下段釘位
+							if bb2.get("machine") != null:
+								(bb2 as Node3D).machine.process_mode = Node.PROCESS_MODE_DISABLED
+							var anim_nd: AnimationPlayer = bb2.get("anim") as AnimationPlayer
+							if anim_nd == null:
+								anim_nd = bb2.get_node_or_null("AnimationPlayer") as AnimationPlayer
+							if anim_nd == null:
+								for anc in bb2.find_children("AnimationPlayer", "AnimationPlayer", true, false):
+									anim_nd = anc as AnimationPlayer
+									break
+							var anim_s: StringName = StringName(str(st2.get("boss_charge_anim")))
+							if anim_nd != null and anim_s != &"" and anim_nd.has_animation(anim_s):
+								# 定格衝鋒姿態。★ 実測踩雷連環：同幀 play+advance、
+								# speed_scale=0、逐段 advance 全都 pos 恆 0 且骨架
+								# 不動——machine 鎖 DISABLED 後 AnimationPlayer
+								# 不再被驅動，手動 advance 只推時間不求值。
+								# 正確做法：play 後立即 seek(0.35, true)
+								# （explicit=true 強制立刻套到骨架）
+								anim_nd.play(anim_s, -0.1, Animation.LOOP_NONE)
+								anim_nd.seek(0.35, true)
+								# ★ 定格＝speed_scale 0。實測踩雷連環：
+								# play() 會把 speed_scale 重置回 1，所以必須
+								# play 之後設；設在 play 前等於沒設。
+								# speed_scale=0 讓 AnimationPlayer 醒著也不
+								# 推進時間，骨架釘死在已求值的 0.35s 前撲幀
+								anim_nd.speed_scale = 0.0
+							elif bb2.has_method("play_state_named"):
+								bb2.call("play_state_named", anim_s)
+								if bb2.has_method("play_state"):
+									bb2.call("play_state", &"Attack", false)
+					# ★ 玩家釘回衝鋒路徑遠端（正式釘位 7m）：機位帶在 z=9，
+					# 玩家若留在 BOSS 擺位點旁邊會被拍進主體區擋死
+					pl.global_position = _slam_nail + Vector3(0.0, 0.1, 0.0)
+					pl.velocity = Vector3.ZERO
+					pl.visible = true
+					pl.hp = 100.0
+					_slam_pose_stall = 0
+					break
+			# _slam_cam 未建立（_slam_fire 協程斷線未摘機）→ 自建一台
+			if _slam_cam == null or not is_instance_valid(_slam_cam):
+				var cam2 := Camera3D.new()
+				scs.add_child(cam2)
+				_slam_cam = cam2
+			_slam_cam.current = true
+			# 釘機：BOSS（原點）正前 9m、高 5m 微俯，看向 BOSS 胸高（1.6m）
+			# ＝正面英雄機位，前撲姿態迎著鏡頭。玩家（z=7）剛好落在機位
+			# 正後方不入鏡——衝鋒對峙構圖由 BOSS 主體＋戰場環境撐起。
+			# 實測教訓：任何側向／玩家身後機位都會被 2m 高石柱帳篷遮擋
+			_slam_cam.global_position = Vector3(1.3, 1.9, 6.9)
+			_slam_cam.look_at(Vector3(0.0, 1.2, 2.2), Vector3.UP)
+		# ★ 擺位段全部做完「才」舉截圖旗——交給 _process slam 段下一幀存檔退出。
+		# 順序踩雷實測：旗標若舉在擺位之前／函式尾無條件舉，拍到的都是未擺位
+		# 的過渡幀（怒吼張臂／側身特寫）
+		_slam_shot_pending_shot = true
+	# ★ 截圖幀每幀補釘：CameraRig 每物理幀可能把相機搬回玩家後腦，
+	# 擺位幀＋截圖幀都要釘同一機位，構圖才不被跟鏡蓋掉
+	if _slam_shot_pending_shot and not _slam_shot_saved \
+			and _slam_cam != null and is_instance_valid(_slam_cam):
+		_slam_cam.global_position = Vector3(1.3, 1.9, 6.9)
+		_slam_cam.look_at(Vector3(0.0, 1.2, 2.2), Vector3.UP)
+		# ★ 截圖幀每幀重釘骨架：實測擺位幀 seek 到 0.35 後，下一物理幀
+		# 仍有東西把 AnimationPlayer 頂回 Idle（拍出來又站立）。截圖幀
+		# 存檔前逐幀重播＋seek，backbuffer 拍到的必然是前撲幀
+		for bb3 in get_tree().get_nodes_in_group("boss_warlord"):
+			if bb3 is Node3D:
+				var an3: AnimationPlayer = bb3.get("anim") as AnimationPlayer
+				if an3 != null:
+					var anim_s3: StringName = &"Dodge_Forward"
+					var st3: Node = bb3.get_node_or_null("StateMachine/Main")
+					if st3 != null and st3.get("boss_charge_anim") != null:
+						anim_s3 = StringName(str(st3.get("boss_charge_anim")))
+					if an3.has_animation(anim_s3):
+						an3.speed_scale = 1.0
+						an3.play(anim_s3, -0.1, Animation.LOOP_NONE)
+						an3.seek(0.35, true)
+						an3.speed_scale = 0.0
 
-
-## iter-28 衝震收尾（協程）：釘機看衝鋒中點 → 補渲染兩幀 → 截圖 → 退。
-## 相機釘法同 roar：摘到場景根的相機每幀釘絕對座標（CameraRig 見相機不是
-## 自己孩子會停跟鏡，这里連每幀釘都省了——截圖前後各釘一次就夠）
-func _slam_finish() -> void:
-	var sc: Node = get_tree().current_scene
-	var b: Node3D = null
-	for bb in get_tree().get_nodes_in_group("boss_warlord"):
-		if bb is Node3D and bb.get_parent() == sc:
-			b = bb as Node3D
-			break
-	# 衝鋒中的 BOSS 凍在原地（velocity 歸零＋AI 計時鎖 999）：環的
-	# queue_free 在幀尾，截圖協程 await 期間 BOSS 不能跑掉
-	if b != null:
-		b.velocity = Vector3.ZERO
-		var st: Node = b.get_node_or_null("StateMachine/Main")
-		if st != null:
-			st.set("_atk_timer", 999.0)
-			st.set("_summon_timer", 999.0)
-	# 機位：衝鋒跑道（0→7m）中點上方後方，俯看 BOSS 前撲＋玩家
-	if _slam_cam != null and is_instance_valid(_slam_cam):
-		var ctr := _slam_player_at * 0.5
-		_slam_cam.global_position = ctr + Vector3(0.0, 8.0, 11.0)
-		_slam_cam.look_at(ctr + Vector3(0.0, 0.8, 0.0), Vector3.UP)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	_snap("boss_slam.png")
-	await get_tree().create_timer(0.4).timeout
-	get_tree().quit()
-
-
+## 截圖模式主迴圈（每幀）。★ 所有 slam 時序一律非協程：實測節流背景視窗
+## 裡協程 await 永不復甦（卡 17000 幀根因），擺位→截圖→退出全走幀旗標接力。
 func _process(_delta: float) -> void:
 	# ★ headless --script 測試模式下本 autoload 預設不該干預：它會把遊戲換到
 	# 主選單再截圖，與測試腳本自己的場景控制互搶（實測 save_test 被切去
@@ -399,6 +601,11 @@ func _process(_delta: float) -> void:
 	if OS.has_feature("headless"):
 		set_process(false)
 		return
+	# 視窗釘 1920x1080（見 _enter_tree：Godot 會把視窗蓋回 project settings
+	# 尺寸，所以逐幀釘，尺寸已對時零成本）
+	var winp := get_window()
+	if winp != null and winp.size != Vector2i(1920, 1080):
+		winp.size = Vector2i(1920, 1080)
 	# --boss-shot：被凍結的小怪每幀歸零速度（AI 每幀覆寫 velocity，必須在這裡壓）
 	for f in _frozen:
 		if is_instance_valid(f):
@@ -577,10 +784,23 @@ func _process(_delta: float) -> void:
 			var rg2 := rig2.get_parent()
 			if rg2 != null and rg2.has_method("_physics_process"):
 				rg2.set_physics_process(false)
-		# 機位：衝鋒跑道（0→7m）中點後上方，俯看 BOSS 前撲＋觸地環＋玩家
-		var ctr := _slam_player_at * 0.5
-		_slam_cam.global_position = ctr + Vector3(0.0, 8.0, 11.0)
-		_slam_cam.look_at(ctr + Vector3(0.0, 0.8, 0.0), Vector3.UP)
+		# 機位：正面英雄機位（BOSS 原點前撲迎鏡）。★ 截圖幀一律這個機位：
+		# 上方通用釘位（跑道中點俯瞰全景）只給非截圖幀用
+		var shot_ctr := _slam_shot_pending_shot and not _slam_shot_saved
+		if shot_ctr:
+			# 英雄機位：BOSS 擺位 z=2.2、高約 2m。機位 y=2.0、z=6.8 微俯
+			# 看向胸口——BOSS 為畫面主體（實測 y=5 全全景、y=1.15 貼too近、
+			# 樹/箱子遮擋的機位都拍歪）
+			_slam_cam.global_position = Vector3(1.3, 1.9, 6.9)
+			_slam_cam.look_at(Vector3(0.0, 1.2, 2.2), Vector3.UP)
+			# ★ 截圖幀強制設 current：實測拍出來一直是全景機位＝本相機
+			# 根本不是 viewport 當前相機（CameraRig 的相機掛在 Player 下、
+			# 玩家隱形時它仍是 current）
+			_slam_cam.current = true
+		else:
+			var ctr := _slam_player_at * 0.5
+			_slam_cam.global_position = ctr + Vector3(0.0, 8.0, 11.0)
+			_slam_cam.look_at(ctr + Vector3(0.0, 0.8, 0.0), Vector3.UP)
 	if _boss_cam != null and is_instance_valid(_boss_cam) and _roar_nail == Vector3.ZERO:
 		var cm := get_viewport().get_camera_3d()
 		var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D
@@ -597,10 +817,109 @@ func _process(_delta: float) -> void:
 			# （iter-10 shot_1 實測）。瞄高一點玩家就沉到畫面下緣。
 			var aim := ppt.lerp(_boss_cam.global_position + Vector3(0, 1.5, 0), 0.62)
 			cm.look_at(aim, Vector3.UP)
-	# iter-28 衝震截圖狀態機：每幀釘位／壓場／等自然觸發／收環老化
-	# （相機釘機在上方 _slam_cam 區塊）
+	# ★ 截圖幀釘相機（同 _slam_tick 內的機位）。實測踩雷：本段上方的
+	# 「_slam_cam 通用釘位」（衝鋒跑道中點俯瞰）每幀把相機從英雄機位
+	# 搬走——拍出來變成全景。截圖幀一律用英雄機位釘死
+	if _slam_shot_pending_shot and not _slam_shot_saved \
+			and _slam_cam != null and is_instance_valid(_slam_cam):
+		_slam_cam.global_position = Vector3(1.3, 1.9, 6.9)
+		_slam_cam.look_at(Vector3(0.0, 1.2, 2.2), Vector3.UP)
+	# ★★ slam 截圖落地（非協程）：_slam_tick 擺位＋釘機後的「下一幀」進到
+	# 這裡——backbuffer 已反映最終構圖 → 同步存檔＋退出。不用 await：協程
+	# 在節流背景視窗永不復甦（實測卡死根因）。
+	if _slam_shot_pending_shot and not _slam_shot_saved:
+		_slam_shot_saved = true
+		if _slam_clean_bg:
+			# ★★ 教訓：把「場景樹裡所有 Node3D」拿去逐個 visible=false 會連
+			# 地形、BOSS 模型子樹一起隱掉（實測拍出來 BOSS 消失）。只准動
+			# Props 容器（WorldBuilder 的 $Props＝純佈景：石柱/樹/墓碑）的
+			# 直接子節點，且只隱「相機→BOSS 視線走廊 2.2m 內」的遮擋，
+			# 两侧遠景氣氛保留。實測同幀隱形不進 backbuffer → 隔一幀
+			# 二次存檔覆蓋
+			var props_c: Node3D = null
+			if get_tree().current_scene != null:
+				props_c = get_tree().current_scene.find_child("Props", true, false) as Node3D
+			var camc: Camera3D = get_viewport().get_camera_3d()
+			if props_c != null and camc != null:
+				var boss_p := Vector3(0.0, 0.0, 2.2)
+				var cpos := camc.global_position
+				var seg := boss_p - Vector3(cpos.x, 0.0, cpos.z)
+				var seg_len2: float = seg.length_squared()
+				for pc_n in props_c.get_children():
+					if not (pc_n is Node3D):
+						continue
+					var pc := (pc_n as Node3D).global_position
+					var t := 0.0
+					if seg_len2 > 0.001:
+						t = clampf(Vector2(pc.x - cpos.x, pc.z - cpos.z).dot(
+								Vector2(seg.x, seg.z)) / seg_len2, 0.0, 1.0)
+					var proj := Vector3(cpos.x, 0.0, cpos.z) + Vector3(seg.x, 0.0, seg.z) * t
+					if Vector2(pc.x - proj.x, pc.z - proj.z).length() < 2.2:
+						(pc_n as Node3D).visible = false
+			_slam_shot_reshot = true
+			var vps := get_viewport()
+			if vps != null:
+				var img := vps.get_texture().get_image()
+				if img != null:
+					img.save_png(_dir.path_join("boss_slam.png"))
+			return
+		var vps := get_viewport()
+		if vps != null:
+			var img := vps.get_texture().get_image()
+			if img != null:
+				img.save_png(_dir.path_join("boss_slam.png"))
+		get_tree().quit()
+		return
+	# ★ clean-bg 第二次存檔：隔幀渲染已不含被隱形的遮擋 → 覆蓋成乾淨圖。
+	# 截圖存檔強制 1920x1080：實測視窗 resize 釘不住（Godot 按螢幕縮放
+	# 蓋回 1809x1018）→ 最終檔存盤前把 backbuffer 縮放到精準 1080p
+	if _slam_shot_reshot:
+		_slam_shot_reshot = false
+		var vps2 := get_viewport()
+		if vps2 != null:
+			var img2 := vps2.get_texture().get_image()
+			if img2 != null:
+				if img2.get_width() != 1920 or img2.get_height() != 1080:
+					img2.resize(1920, 1080, Image.INTERPOLATE_LANCZOS)
+				img2.save_png(_dir.path_join("boss_slam.png"))
+		get_tree().quit()
+		return
+	# 補叫點火（協程斷線自救）：_on_root_ready 設 _slam_fire_at，到了就手動
+	# _slam_fire（冪等，正式觸發若已點火則無害）
+	if _slam_fire_at > 0 and _frames >= _slam_fire_at:
+		_slam_fire_at = 0
+		_slam_fire()
+	# iter-28 衝震截圖狀態機：每幀釘位／壓場等自然觸發／收環老化
 	if _slam_shot or _slam_fired:
 		_slam_tick()
+		# ★★ 計數兜底（實測 pend 恆 false 卡死連環收斂）：任何靠 -=delta
+		# 歸零的計時兜底，machine 被受擊切 Hit 時 Main.update 整段不跑、
+		# 兜底永不點火。計數兜底排「擺位之前」：fired 後 240 幀还没起衝
+		# （多半 _charge_active 被 Hit 頂掉）→ 直接擺位截圖
+		if _slam_fired and not _slam_shot_pending and not _slam_shot_pending_shot \
+				and _slam_shot_frames == -1 and _frames >= _slam_fired_frame + 240:
+			_slam_shot_pending = true
+		# ★ 截圖幀補釘（同幀順序踩雷）：_slam_tick 函尾把機位釘在
+		# (1.5,5,9)，但本函數上方的「_slam_cam 通用釘位」（衝鋒跑道
+		# 中點俯瞰）排在 _slam_tick 之後執行、每幀把人搬去全景機位。
+		# 截圖幀存檔前最後一次釘回英雄機位＋重釘前撲骨架
+		if _slam_shot_pending_shot and not _slam_shot_saved:
+			if _slam_cam != null and is_instance_valid(_slam_cam):
+				_slam_cam.global_position = Vector3(1.3, 1.9, 6.9)
+				_slam_cam.look_at(Vector3(0.0, 1.2, 2.2), Vector3.UP)
+			for bb4 in get_tree().get_nodes_in_group("boss_warlord"):
+				if bb4 is Node3D:
+					var an4: AnimationPlayer = bb4.get("anim") as AnimationPlayer
+					if an4 != null and an4.has_animation(&"Dodge_Forward"):
+						an4.play(&"Dodge_Forward", -0.1, Animation.LOOP_NONE)
+						an4.seek(0.35, true)
+						an4.speed_scale = 0.0
+					# 截圖幀重釘：pose 的 rotation.y 釘在擺位段，但 BOSS
+					# 物理仍可能把它轉走（實測 shotframe ry=0 面向漂回）。
+					# 面向＝迎著英雄機位（從 BOSS 指向相機）
+					(bb4 as Node3D).rotation.y = atan2(
+							_slam_cam.global_position.x - (bb4 as Node3D).global_position.x,
+							_slam_cam.global_position.z - (bb4 as Node3D).global_position.z)
 	_frames += 1
 	# ★ 截圖時機：等「環自身壽命」到 ≈0.28s（t≈0.4）。實測踩坑：real-time
 	# 截圖模式未鎖步進，「觸發後 3 幀」環才 0.05s——環太小拍不到。
@@ -616,6 +935,11 @@ func _process(_delta: float) -> void:
 		await _roar_finish()
 	# 選單背景（SubViewport 世界）建好前不截：切場景那幀 Viewport 還是全黑。
 	# 後備：超過 600 幀仍未收到 backdrop_ready 也照截，避免整個流程卡死
+	if _slam_shot:
+		# iter-28 首場路徑不進選單、也不該被選單時序卡住：backdrop_ready
+		# 從不发來，實測在這裡 return 卡 17000 幀。slam 的全部時序已由
+		# _slam_tick 自帶兜底，這裡直接放行情報狀態機之前的段
+		return
 	if not _menu_ready and _frames < 600:
 		return
 	if _frames >= 90 and not _menu_done:
@@ -794,10 +1118,12 @@ func _process(_delta: float) -> void:
 	# iter-11 驗收：進遊戲後把 BOSS 傳到場心、玩家拉到旁邊，強制觸發召喚，
 	# 等落地（_begin_summon 排程 0.8s）後的第一時間截一張塵爆貼花。
 	if _summon_shot and _in_game and _frames == _in_game_frame + 60:
-		var sc := get_tree().current_scene
+		# （區域變數改名 scs6：避免與上方 _slam_tick 段新增的 sc 重名，
+		# GDScript 函式層級作用域整段共用）
+		var scs6 := get_tree().current_scene
 		var bs := get_tree().get_first_node_in_group("boss_warlord") as Node3D
 		var st: Node = bs.get_node_or_null("StateMachine/Main") if bs != null else null
-		var pl := sc.get_node_or_null("Player") as Node3D
+		var pl := scs6.get_node_or_null("Player") as Node3D
 		if bs == null or st == null or pl == null:
 			_summon_shot = false
 			return
@@ -811,7 +1137,7 @@ func _process(_delta: float) -> void:
 		# 遮擋物先處理：散景樹在 Props、環場遺跡樹在 World 直下（_build_outer_ruins
 		# 掛的是 ruins 樹 glb，實測截圖被小白樹擋住→只清 Props 不夠）。
 		# queue_free 會被同幀物理同步碰到，用 visible=false 安全
-		var wn := sc.get_node_or_null("World")
+		var wn := scs6.get_node_or_null("World")
 		if wn != null:
 			for p in wn.get_children():
 				if p is Node3D and String(p.name).to_lower().begins_with("tree"):

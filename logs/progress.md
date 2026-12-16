@@ -270,3 +270,16 @@
 
 ### 下輪待辦（iter-29／收斂期）
 - 整體 polish 巡視＋README_BUILD 與 store 素材清單收尾（膠囊圖/海報/背景由遊戲截圖合成）；11:30 後凍結功能、重新 export＋截圖＋部署。
+
+## iter-29（12-17 衝鋒英雄截圖收斂）
+- slam-shot 收斂完成：英雄機位 (-2.0→釘 1.3,1.9,6.9) 直視 BOSS 擺位點
+  (0,0,2.2)、Dodge_Forward 0.35s 前撲定格、`--clean-bg` 新開關把
+  「相機→BOSS 視線走廊 2.2m 內」的 Props 遮擋隱形＋隔幀二次存檔覆蓋
+  （實測同幀場景清理不進 backbuffer，必須延一幀）。
+- 連環踩雷記錄：全樹 visible=false 連 BOSS/地形一起隱（只准動 Props
+  直接子節點）；Props 整棵 remove_child 當幀無效還引發崩死；
+  視窗 resize 釘 1920 被 Godot 蓋回 → 改存檔時 Image.resize 到精準 1080p。
+- 驗證：headless 0 SCRIPT ERROR、run_tests 20/20 PASS、真機視窗
+  exit=0 每跑必出圖。
+- 產出：store/screenshot_boss_slam.png（1920x1080，store 四圖之一）。
+- project.godot 預設視窗 1280x720 → 1920x1080。
