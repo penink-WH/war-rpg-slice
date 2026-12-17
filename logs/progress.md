@@ -409,3 +409,36 @@
   清理範式（殲滅額逐筆 take_offregion_kill＋relics 帳手補＋check_victory_now）；
   boss/save/wave 的 total 期望從 .tres 現算不寫死。
 - 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **22/22 PASS**。
+
+## iter-36（2026-12-17）：NPC×6＋對話系統（打字機＋分支選項）
+- **NpcDef.gd＋resources/npcs/*.tres×6**（資料驅動）：鐵匠布倫/商人席拉/
+  衛兵阿爾迪克（outskirts）、學者安迪安/孤兒皮姆（catacomb）、隱士尤倫
+  （highlands）。每個 NPC 一個對話樹（Dictionary 巢狀：text/choices/next/
+  speaker，起點固定 "start"）；6 個全有 ≥2 選項分支（spec ≥2 遠超）。
+  anchor 錨點制："spawn"／"exit:<區id>"→WorldDirector 查 RegionBuilder
+  實測門口換算站位，.tres 不寫死座標（防生成器改版漂移）。
+- **Npc.gd＋Npc.tscn**：Knight/Mage glb 實模型＋內建 idle 循環；Area3D
+  trigger（玩家層）＋Label3D「按 E 交談」氣泡（NotoSansTC）。掛區域容器
+  Npcs 下——切區連容器 free，零跨區殘留（測試驗過）。
+- **DialogueSystem.gd＋Dialogue.tscn**：掛 WorldDirector 下跨區單例。
+  打字機 34 字/秒、點擊/E 快進；choices 落地才准推進（防呆：有分支時
+  「繼續」不可跳過）；鍵盤 ↑↓ 選＋E 確認；Esc 隨時關。對話中凍結世界
+  （同暫停選單路徑，process_mode=ALWAYS）。
+- **InteractGate.gd**（Main 下）：E→最近 range 內 NPC→開對話；只有真的
+  開成才吞輸入。TouchControls 加「交談」按鈕（action_press interact，
+  零改玩家程式）。
+- **踩雷（--script 測試模式 root 是 Window 不是 SceneTree）**：
+  1. get_tree().paused 靜默失敗→DialogueSystem 加 meta "pause_spy" 替身
+     契約。signal 型 Callable 的 .call(v) 在 4.8 走 C++ emit_signal 會
+     丟參數（"Expected 1 argument(s)"），改「節點+直接方法呼叫」。
+  2. 手動掛樹的節點 _process 鏈不穩定→測試手動呼叫 ds._process(0.05)
+     驅動打字機。
+  3. root 直接子節點 add_child 會觸發兄弟 Main 的 NOTIFICATION_PARENTED
+     →_ready 提前（實測 spawn 閘門被繞過）；替身節點要防這個。
+  4. 切區要在第一幀點火（region_load_test 同款教訓）：等 player 入群組
+     再切會被 Main 協程鏈的生成排程插隊（殭屍佇列＋await 卡死）。
+  5. 區域容器路徑是 Main/WorldDirector/RegionHost/World，不在 Main 直下。
+- **測試**：新增 tests/npc_dialog_test.gd（第 23 項）——進區 NPC 數/模型/
+  群組、6 份 .tres 契約（start 齊、choices 的 next 全存在、分支 ≥2）、
+  打字機→選項→分支→線性 next→close 全鏈、paused 契約、切區零殘留。
+- 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **23/23 PASS**。

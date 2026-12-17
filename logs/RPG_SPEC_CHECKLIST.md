@@ -1,6 +1,6 @@
 # RPG 規格達標清單（每輪更新，最後一欄寫證據）
 
-最後更新：iter-35（12-17 12:55）
+最後更新：iter-36（12-17 13:15）
 判斷標準：這是一款「能玩 30 分鐘以上的 RPG」，不是一間房打幾隻怪。
 
 | # | 項目 | 最低標 | 現況 | 證據（檔案／測試／截圖） |
@@ -10,8 +10,8 @@
 | 3 | 高程層 | ≥ 3 層（地面／平台／地下）可走 | 骨架：highlands 三層台（0/0.8/1.6m）＋catacomb 中央石台；可走性未驗 | RegionBuilder _build_highlands/_build_catacomb |
 | 4 | 地標與可互動物件 | ≥ 60 | 89 props（競技場）＋每程序化區 ≥60（probe 檢查 prop_count） | smoke_test；nav_reach_probe |
 | 5 | 導航可達性 | nav_reach_probe 全目標可達 | PASS（連通圖雙向、門口在界內、出生→門口 raycast 無遮擋、傳送門實跑） | tests/nav_reach_probe.gd 列入 run_tests.sh |
-| 6 | NPC | ≥ 6，可對話、有動畫 | 0 | |
-| 7 | 對話系統 | 打字機 + ≥2 處選項分支 | 0 | |
+| 6 | NPC | ≥ 6，可對話、有動畫 | ✅ 達標：6 NPC（鐵匠/商人/衛兵/學者/孤兒/隱士），Knight/Mage glb＋idle 循環動畫，E／觸控交談 | resources/npcs/*.tres、scripts/world/{NpcDef,Npc}.gd；npc_dialog_test PASS |
+| 7 | 對話系統 | 打字機 + ≥2 處選項分支 | ✅ 達標：打字機 34 字/秒＋點擊快進；6 個 NPC 全有 ≥2 選項分支（spec 只要 2 處） | scripts/ui/DialogueSystem.gd；npc_dialog_test（分支導航全鏈）PASS |
 | 8 | 任務 | ≥ 7（主線 3 + 支線 4）+ 日誌 + 追蹤 | 0 | |
 | 9 | 裝備 | ≥ 15 件、3 部位、稀有度、掉落表 | 0 | |
 | 10 | 背包 UI | 裝備／卸下／比較／丟棄 | 0 | |
