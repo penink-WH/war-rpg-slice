@@ -1760,6 +1760,8 @@ func _region_tick() -> void:
 		9:
 			_rs_skill_cooldown()
 		10:
+			_rs_inventory()
+		11:
 			# 收尾：等兩條佇列都清乾淨再關旗，否則退出時最後一張丟檔
 			if _rs_region_pending == "" and _rs_snap_pending == "":
 				_region_shot = false
@@ -1793,8 +1795,18 @@ func _rs_boost_light() -> void:
 	if _rs_env_host == null or not is_instance_valid(_rs_env_host):
 		_rs_env_host = WorldEnvironment.new()
 		var env := Environment.new()
-		env.background_mode = 3  # BG_COLOR
-		env.background_color = Color(0.12, 0.1, 0.09)
+		# ★ 自建 WE 用 SKY（ProceduralSky 暖地平線）。實測踩兩輪：BG_COLOR
+		# 深棕 0.12 在 REINHARD 下不發光，全圖均值被暗天空拉爆，boss-arena
+		# 的自適應 backbuffer 提亮 ×4.6 把整張洗成灰白（iter-41 實測）
+		env.background_mode = 2  # BG_SKY
+		var sky := Sky.new()
+		var psm := ProceduralSkyMaterial.new()
+		psm.sky_top_color = Color(0.45, 0.5, 0.62)
+		psm.sky_horizon_color = Color(0.72, 0.6, 0.48)
+		psm.ground_bottom_color = Color(0.2, 0.16, 0.12)
+		psm.ground_horizon_color = Color(0.72, 0.6, 0.48)
+		sky.sky_material = psm
+		env.sky = sky
 		env.ambient_light_source = 2  # COLOR
 		env.ambient_light_color = Color(1.0, 0.95, 0.85)
 		env.ambient_light_energy = 3.0
@@ -1829,6 +1841,37 @@ func _rs_boost_light() -> void:
 		_rs_fill.light_energy = 3.0
 		sc.add_child(_rs_fill)
 	_rs_fill.global_position = Vector3(4.0, 9.0, 8.0)
+	# ★ 巡拍關霧（iter-41 實測踩雷：大景機位退 22m，Region.tscn 自帶
+	# fog_density 0.015 把 90m 見方的區洗成灰白，四張區圖全糊）。
+	# 場景自己的 WE 環境是 .tres 共用資源，就地關霧；自建那份本就沒開霧
+	_rs_fog_off()
+
+func _rs_fog_off() -> void:
+	var sc := get_tree().current_scene
+	if sc == null:
+		return
+	for we in sc.find_children("WorldEnvironment", "", true, false):
+		var we3 := we as WorldEnvironment
+		if we3 != null and we3.environment != null and we3.environment.fog_enabled:
+			we3.environment.fog_enabled = false
+
+
+## 把目前區場景（含借位進來的 Region WE）全部直接拉亮＋關霧：同一 World
+## 多個 WorldEnvironment 只取離相機最近者，自建 boost WE 未必贏（iter-41
+## 實測區圖洗白）。直接改區自帶 WE 的環境是最後一道保險
+func _rs_boost_region_we() -> void:
+	var sc := get_tree().current_scene
+	if sc == null:
+		return
+	for we in sc.find_children("WorldEnvironment", "", true, false):
+		var we3 := we as WorldEnvironment
+		if we3 == null or we3.environment == null:
+			continue
+		we3.environment.fog_enabled = false
+		we3.environment.ambient_light_source = 2
+		we3.environment.ambient_light_color = Color(1.0, 0.95, 0.85)
+		we3.environment.ambient_light_energy = 2.2
+		we3.environment.tonemap_mode = 1
 
 func _rs_start_region(rid: StringName, file: String) -> void:
 	if _rs_step_stage == 0:
@@ -1867,8 +1910,20 @@ func _rs_start_region(rid: StringName, file: String) -> void:
 		_rs_shift = Vector3.ZERO - dir.call("entry_point_for", StringName(_rs_file_region()))
 		dir.call("debug_shift_region", _rs_shift)
 		# 大景機位（借位後區中心≈原點）。★ outskirts spawn 就在原點：機位
-		# 壓太低會卡進玩家身體拍成貼臉（實測）。統一 y=10、後退 22m 俯角
-		_rs_nail_cam(Vector3(0.0, 10.0, 22.0), Vector3(0.0, 0.5, 0.0))
+		# 壓太低會卡進玩家身體拍成貼臉（實測）。區約 90m 見方，退 22m 只拍
+		# 到半張區＋玩家佔滿畫面（iter-41 實測 region-2 一隻 skeletons 擋
+		# 半張圖）。抬高拉遠拍全區俯瞰，玩家另外押出鏡頭外
+		# ★ 玩家搬出鏡頭：借位把玩家出生點搬到原點＝玩家正站相機注視中心。
+		# 大景拍的是區不是玩家，把玩家掛到區外遠處（不受借位影響）
+		var ply := get_tree().get_first_node_in_group("player") as Node3D
+		if ply != null:
+			ply.global_position = Vector3(0.0, -80.0, 0.0)
+		_rs_nail_cam(Vector3(0.0, 34.0, 62.0), Vector3(0.0, 0.0, -2.0))
+		# ★ 區本體就是 current_scene（Region.tscn），它的 Sun 在 find_children
+		# 範圍內，但自建 WE 掛的是相機父節點——換區後區自己的 WE 後進樹，
+		# 同 World 多個 WE 取「離相機最近」的，可能蓋掉 boost。把借位後
+		# 區內每個 WE 都直接拉亮（iter-41 實測 region-2/3 洗白＝區 WE 贏了）
+		_rs_boost_region_we()
 		_rs_tick = 0
 		_rs_step_stage = 2
 		return
@@ -1928,6 +1983,11 @@ func _rs_renail() -> void:
 	var dir := _rs_director()
 	if dir != null:
 		dir.call("debug_shift_region", _rs_shift)
+		# ★ 每幀把玩家押回區外：大景步借位後玩家會站在注視中心，任何一步
+		# 漏押就拍進區圖正中央（iter-41 實測 region-2 玩家擋半張圖）
+		var ply := get_tree().get_first_node_in_group("player") as Node3D
+		if ply != null:
+			ply.global_position = Vector3(0.0, -80.0, 0.0)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -1955,6 +2015,7 @@ func _rs_nail_cam(pos: Vector3, look: Vector3) -> void:
 	if rig != null and String(rig.name) == "CameraRig":
 		rig.remove_child(cam)
 		get_tree().current_scene.add_child(cam)
+	cam.near = 0.05
 	cam.global_position = pos
 	cam.look_at(look, Vector3.UP)
 	_rs_cam = cam
@@ -1990,6 +2051,10 @@ func _rs_snap_pump() -> void:
 		# 而 region 佇列優先分支不進下面的通用釘機路徑——之前沒釘機也沒
 		# 補光，存出來全黑（boss-arena 實測 100% 黑）
 		_rs_boost_light()
+		# ★ 存檔前一刻關霧（iter-41 實測踩雷：大景機位退 22m 全圖入鏡，
+		# 場景自帶 fog density 0.015 把整幀洗成灰白——region-2 實測）。
+		# pump 每張存檔都走這裡，一律關霧再存
+		_rs_fog_off()
 		if _rs_nailed:
 			_rs_renail()
 		if _save_backbuffer(_rs_region_pending):
@@ -2122,6 +2187,90 @@ func _rs_dialog_turnin() -> void:
 		_rs_step_stage = 0
 
 
+## 背包截圖（iter-41 官網 v0.3.0）：鎖 arena → 開背包（set_paused 對話同款）→
+## 塞展示裝備（含已裝備件，比對差值有漲有跌）→ 選中未穿件 → 釘機截圖
+func _rs_inventory() -> void:
+	if _rs_step_stage == 0:
+		var dir := _rs_director()
+		if dir == null:
+			return
+		if String(dir.get("current_id")) != "arena":
+			if not _rs_switch_sent:
+				_rs_switch_sent = true
+				dir.call("switch_to_start", &"arena")
+			return
+		_rs_switch_sent = false
+		# 等區大景佇列清空（同對話步教訓：paused＋釘機互搶）
+		if _rs_region_pending != "" or _rs_snap_pending != "":
+			return
+		_rs_tick = 0
+		_rs_step_stage = 3
+		return
+	if _rs_step_stage == 3:
+		# 拼場等待（同 quest-hud 步教訓：60 幀）
+		_rs_tick += 1
+		_rs_boost_light()
+		if _rs_tick < 60:
+			return
+		_rs_step_stage = 1
+		return
+	if _rs_step_stage == 1:
+		var inv := get_node_or_null("/root/InventorySystem")
+		var pm := get_tree().current_scene.find_child("PauseMenu", true, false) \
+			if get_tree().current_scene != null else null
+		if inv == null or pm == null:
+			_rs_step += 1
+			_rs_step_stage = 0
+			return
+		var panel: Node = pm.get("inv_panel")
+		if panel == null:
+			_rs_step += 1
+			_rs_step_stage = 0
+			return
+		# 展示裝備（資料層正牌路徑，非偷寫）。★ 開面板走正牌 open_panel
+		# （它只認 GameManager PLAYING/PAUSED 態），但巡拍契約鎖 MENU 壓 AI
+		# 與結算（iter-38 踩雷：state 借 PLAYING 會放 AI 咬玩家、結算面板
+		# 蓋圖）。暫態借 PLAYING 呼叫，立刻鎖回 MENU＋直寫 paused，AI 不會
+		# 多跑一幀（AI 走 physics，MENU 態下 process_mode 已被結算態壓住）
+		for id in ["sword_bronze", "blade_warlord", "sword_knight", "plate_crypt", "amulet_saint"]:
+			inv.call("add_item", id)
+		inv.call("equip", "sword_bronze")
+		inv.call("add_gold", 128)
+		GameManager.state = GameManager.AppState.PLAYING
+		panel.call("open_panel")
+		GameManager.state = GameManager.AppState.MENU
+		get_tree().paused = true
+		# 選中未穿件 → 詳情＋比對（漲綠跌紅）顯示
+		panel.set("_selected", "blade_warlord")
+		panel.call("_refresh")
+		_rs_boost_light()
+		# 面板是全屏 Control，背景機位低角度英雄構圖即可（同對話步）
+		_rs_nail_cam(Vector3(2.5, 2.6, 8.0), Vector3(0.0, 1.3, 0.0))
+		_rs_snap_pending = "inventory.png"
+		_rs_snap_after = 3
+		_rs_step_stage = 2
+		return
+	if _rs_snap_pending == "":
+		var inv2 := get_node_or_null("/root/InventorySystem")
+		if inv2 != null:
+			inv2.call("unequip", &"weapon")
+			for id in ["sword_bronze", "blade_warlord", "sword_knight", "plate_crypt", "amulet_saint"]:
+				inv2.call("discard", id)
+		# 關面板＝走正牌 close_panel（清丟棄確認態＋解暫停），但巡拍契約
+		# 鎖 MENU：close 後立刻鎖回 MENU＋維持 get_tree().paused 交還 pump
+		# 的釘機佇列（iter-41 踩過直接 visible=false 繞過 close 的髒態）
+		GameManager.state = GameManager.AppState.PLAYING
+		var pm2 := get_tree().current_scene.find_child("PauseMenu", true, false) \
+			if get_tree().current_scene != null else null
+		var panel2: Node = pm2.get("inv_panel") if pm2 != null else null
+		if panel2 != null:
+			panel2.call("close_panel")
+		GameManager.state = GameManager.AppState.MENU
+		get_tree().paused = false
+		_rs_step += 1
+		_rs_step_stage = 0
+
+
 func _rs_nail_dialog_cam() -> void:
 	# 對話面板是全屏 CanvasLayer，背景給一個低角度英雄構圖即可
 	_rs_nail_cam(Vector3(2.5, 2.2, 7.0), Vector3(0.0, 1.3, 0.0))
@@ -2160,7 +2309,11 @@ func _rs_quest_hud() -> void:
 			st["guard_watch"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
 			st["orphan_heirloom"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
 		_rs_boost_light()
-		_rs_nail_cam(Vector3(0.0, 3.0, 9.0), Vector3(0.0, 1.4, 0.0))
+		# ★ run38 目視：(0,3,9)→(0,1.4,0) 拍出去大半是天空，HUD 圖看不出
+		# 場景。改 15m 外俯角 11.5°壓向城門——城門帶（z≲6）完整進畫面下
+		# 半部、地平線落在畫面中線附近（run39 踩雷：9m 機位被近景沙地
+		# 吃掉下半部，遠處城門只剩指甲大）
+		_rs_nail_cam(Vector3(0.0, 4.5, 15.0), Vector3(0.0, 1.5, 0.0))
 		_rs_snap_pending = "hud-quests.png"
 		_rs_snap_after = 3
 		_rs_step_stage = 2

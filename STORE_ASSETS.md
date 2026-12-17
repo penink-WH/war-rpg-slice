@@ -2,7 +2,7 @@
 
 ## v0.2.0 巡拍截圖（1920×1080，`store/screenshots/`）
 
-`godot --path . -- --region-shots --shots-dir <dir>` 一輪拍齊 9 張（run35 版）：
+`godot --path . -- --region-shots --shots-dir <dir>` 一輪拍齊 10 張（run40 版）：
 
 | 檔案 | 內容 |
 |---|---|
@@ -13,6 +13,7 @@
 | boss-arena.png | 骷髏王 BOSS 正面特寫（高機位俯角，自適應提亮） |
 | dialog-accept.png / dialog-turnin.png | NPC 對話（接取／交付任務） |
 | skill-cooldown.png / hud-quests.png | HUD：技能冷卻／任務追蹤 |
+| inventory.png | 背包面板（穿脫／比較／丟棄） |
 
 同一批圖的 960px JPG 版在 `site/img/`（官網用）。
 

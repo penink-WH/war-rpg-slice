@@ -616,3 +616,16 @@
   連結 200；官網 cf-pages 部署 200，brow 實測首頁／截圖區／世界與任務／
   下載／已知問題渲染正確、無 Android/觸控殘留。
 - 驗證：--quit-after 300 全專案 0 error；run_tests.sh 27/27 PASS。
+
+## iter-40 收尾二（12-17 晚）— run40 巡拍 10 張定稿＋hud-quests 機位定案
+- **hud-quests 機位定案（跑三輪）**：run38 修好鎖區後仍是「大半天空」——
+  (0,3,9) 太貼地面前景。run39 試 (0,2.4,13) 下半部被沙地吃掉；定稿
+  **(0,4.5,15)→(0,1.5,0)**：15m 外俯角 11.5°，城門帶進畫面下半部、
+  地平線居中，HUD 四行任務追蹤同框。run40 實測 mean 85 OK。
+- **巡拍新增 inventory 步（另一線 iter-40 加入）→ 本批 10 張**：run40
+  10/10 全 OK（mean 70–122）、0 SCRIPT ERROR（SpawnSystem 死佇列修復後
+  run38/39/40 連續三輪 0 error）。boss raw 22.0 → scale 3.18 → mean 70.2。
+- 官網同步背包 UI 上線：截圖區 +inventory.jpg（共 10 張）、按鍵表 +Tab、
+  戰利品特色卡改「按 Tab 穿脫」、已知問題移除「背包 UI」；README 按鍵表
+  +Tab；STORE_ASSETS +inventory.png。site/img 與 store/screenshots 以
+  run40 重製。
