@@ -184,6 +184,20 @@ func add_item(id: String) -> bool:
 	return true
 
 
+## 丢弃（#10 背包 UI 用；不可重复持有契约的逆向操作）。
+## 装备中拒丢——卸下后才能丢。数值影响为零：丢的是未装备件，
+## 战斗数值只认 equipment（apply_to 单点契约）。
+func discard(id: String) -> bool:
+	if not owned.has(id):
+		return false
+	for s in SLOTS:
+		if equipment.get(s, "") == id:
+			return false
+	owned.erase(id)
+	inventory_changed.emit()
+	return true
+
+
 ## 掉落判定（公开函数供测试直测机率）：依 kind 抽一件，无掉落回 null。
 ## 已持有的不再进候选（不可重复取得契约）。
 func roll_drop(kind: String) -> Resource:

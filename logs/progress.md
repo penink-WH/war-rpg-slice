@@ -568,3 +568,27 @@
   （slam_probe 一次 FAIL 为 flaky，单跑两次＋整套复跑均 PASS）。
 - 下一輪（iter-40）：#10 背包 UI（資料層 owned_ids/equip/unequip/
   bonus_totals 已就緒）。
+
+## iter-40（12-17 深夜）— #10 背包 UI（checklist #10 ✅）
+- **InventoryPanel.gd**（純程式建構 Control，掛 PauseMenu CanvasLayer 內繼承
+  WHEN_PAUSED）：三欄佈局——左＝3 部位已裝備列（稀有度色塊＋卸下鈕＋金幣）、
+  中＝持有清單（滾動、稀有度配色、部位首字「武/護/飾」、禁 emoji）、
+  右＝詳情（名稱/部位/稀有度/描述/屬性）＋比較（vs 當前部位已穿件，漲綠跌紅）
+  ＋裝備/丟棄鈕。丟棄二次確認（4 秒內再點才生效、關閉即清確認態）。
+- **入口與互斥**：Tab 全局開關（project.godot input `inventory`）＋暫停選單
+  「背包」按鈕；Tab 熱鍵掛 PauseMenu._unhandled_input（WHEN_PAUSED＝暫停時
+  仍收鍵，PLAYING/PAUSED 都可開）。互斥三條：對話開著不開背包（Dialogue
+  ALWAYS 層搶輸入）；背包開著 Esc 只關背包不開暫停選單；背包從暫停選單
+  開的關掉後暫停歸還選單（pause_menu_shown() 判定）。
+- **資料層**：InventorySystem.discard(id)——僅未裝備件可丟（裝備中拒丟），
+  數值零影響（戰鬥只認 equipment 單點）；丟棄飄字「已丢弃」。
+- 踩坑：① const Dictionary 鍵寫裸識別字＝parse error，要 &"字符串"；
+  ② Label 沒有 custom_size（用 custom_minimum_size＋size）；③ 4.x 沒有
+  get_index_of_child（用 get_children().find(node)）；④ 測試直接呼叫
+  _on_equip_pressed 前要先 _panel.set("_selected", ...)——UI 選中態由
+  清單按鈕 callback 設定，測資料契約要自己補；⑤ 比較斷言要對
+  display_name（中文），id 不出現在 UI。
+- 驗證：--check-only 0 SCRIPT ERROR；新增 tests/inv_ui_test.gd（第 27 項，
+  真 Main＋真面板：裝備/換裝/卸下→玩家攻擊防禦反推、按鈕路徑、比較差值
+  字串、丟棄契約、開閉暫停態）；run_tests.sh **27/27 PASS**。
+- 下一輪（iter-41）：#11 技能 3→8（冰霜新星/衝刺斬/盾牆/連鎖閃電/回復）。

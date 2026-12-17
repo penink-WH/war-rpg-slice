@@ -1,6 +1,6 @@
 # RPG 規格達標清單（每輪更新，最後一欄寫證據）
 
-最後更新：iter-39 收尾（12-17 晚）——巡拍定稿、官網 v0.2.0、交付文件
+最後更新：iter-40（12-17 深夜）——#10 背包 UI 達標，27/27 PASS
 判斷標準：這是一款「能玩 30 分鐘以上的 RPG」，不是一間房打幾隻怪。
 
 | # | 項目 | 最低標 | 現況 | 證據（檔案／測試／截圖） |
@@ -14,7 +14,7 @@
 | 7 | 對話系統 | 打字機 + ≥2 處選項分支 | ✅ 達標：打字機 34 字/秒＋點擊快進；6 個 NPC 全有 ≥2 選項分支（spec 只要 2 處） | scripts/ui/DialogueSystem.gd；npc_dialog_test（分支導航全鏈）PASS |
 | 8 | 任務 | ≥ 7（主線 3 + 支線 4）+ 日誌 + 追蹤 | ✅ 達標：7 任務（主線 guard_watch→blacksmith_culling→warlord_end 章＋支線 4），QuestSystem 生命週期＋前置放行，HUD 進行中任務追蹤，NPC 對話派工/交付，存檔往返 | resources/quests/*.tres×7、scripts/core/QuestSystem.gd；quest_test PASS（24/24） |
 | 9 | 裝備 | ≥ 15 件、3 部位、稀有度、掉落表 | ✅ 達標（iter-39）：15 件 .tres（武器 6／護甲 4／飾品 5）、稀有度 3 級（普通/精良/稀有）、掉落表掛怪物 kind（warrior/mage/boss 分池、已持有不再掉、定種子確定性）、防御減傷單點（CharacterBase.take_damage、70% 封頂）、金币随任务入账、存档 snapshot/restore 往返 | resources/items/*.tres×15、scripts/combat/ItemDef.gd、scripts/core/InventorySystem.gd（autoload）、tests/gear_test.gd 列入 run_tests.sh **26/26 PASS**（含装备→攻击/减伤/幂等回基准闭环断言） |
-| 10 | 背包 UI | 裝備／卸下／比較／丟棄 | 0 | |
+| 10 | 背包 UI | 裝備／卸下／比較／丟棄 | ✅ 達標（iter-40）：Tab 全局開關＋暫停選單「背包」按鈕；左欄 3 部位已裝備（卸下鈕）、中欄持有清單（稀有度配色＋部位首字、禁 emoji）、右欄詳情＋比較（vs 當前部位已穿件、漲綠跌紅）＋裝備/丟棄鈕（丟棄二次確認 4 秒、裝備中拒丟）；資料層 discard 單點（僅未裝備件、數值零影響）；對話中互斥不開；Esc/Tab 關閉且暫停歸屬正確 | scripts/ui/InventoryPanel.gd、scripts/ui/PauseMenu.gd（背包鈕＋Tab 熱鍵＋pause_menu_shown）、project.godot input `inventory`(Tab)、InventorySystem.discard()；tests/inv_ui_test.gd 列入 run_tests.sh **27/27 PASS**（裝備→攻擊/防禦反推、換裝、卸下/裝備按鈕路徑、比較 -27% 字串、丟棄契約、開閉暫停態） |
 | 11 | 技能 | ≥ 8 主動（含 AOE／buff／位移各 1） | 3 | abilities/*.tres |
 | 12 | 敵人種類 | ≥ 6 + 2 BOSS | 3（戰士/法師/骷髏王） | scenes/characters/monsters/ |
 | 13 | 成長 | 等級 1–10、EXP、屬性、技能點 | 0 | |
@@ -29,10 +29,10 @@
 | 22 | 官網 | 玩法／按鍵／多人誠實標／≥8 截圖／macOS 下載（Android 依 18:40 指示作廢） | ✅ 達標：暗色金邊官網——9 張 run35 巡拍截圖、按鍵表（WASD/Shift/滑鼠/左/E/空白/F/Esc/R，全為實作鍵）、多人區誠實標「尚未實作」＋docs/MULTIPLAYER_SETUP.md 連結、下載區僅 macOS DMG/ZIP、已知問題 | site/index.html＋site/img/*.jpg×9；https://war-rpg-slice.pages.dev |
 
 ## 本輪要做（agent 自己填下一個最小增量）
-- iter-39 已完成：#9 裝備系統（15 件 .tres、3 部位、3 稀有度、掉落表、
-  防御減傷、金币任务入账、存档往返），gear_test 列入 26/26 PASS。
-- 下一輪（iter-40）：#10 背包 UI（裝備／卸下／比較／丟棄）——
-  InventorySystem 資料層已就緒（owned_ids/equip/unequip/bonus_totals）。
+- iter-40 已完成：#10 背包 UI（裝備／卸下／比較／丟棄＋Tab 熱鍵＋暫停歸屬），
+  inv_ui_test 列入 27/27 PASS。
+- 下一輪（iter-41）：#11 技能（3→8：冰霜新星 AOE／衝刺斬位移／盾牆 buff／
+  連鎖閃電／回復）——abilities/*.tres＋快捷鍵 1-4＋ability_test 擴充。
 | 23 | 個人介面 | 玩家名稱／頭像徽章／統計／等級屬性／存檔槽（自動1+手動1）／設定，存 `user://profile.cfg` | 0 | |
 | 24 | 世界精緻化 | 4 區視覺可辨（墓穴有頂與火光、高地祭壇、外圍城門營地、競技場觀眾席）、互動設施（寶箱／補血泉／祭壇存檔）、截圖無黑無糊 | 未做 | |
 | 25 | 場地牆面角度 | 各區周邊牆（含入場門那一面與對面）方向正確、不轉 90° | ✅ 達標（iter-38c）：`_wall_run` rot 改 `atan2(-dir.z, dir.x)`（沿 X→0、沿 Z→∓PI/2），碰撞盒 `rotation.y` 同步；四區牆＋城門對齊，巡拍截圖目視確認 | tests/wall_align_probe.gd（牆盒↔模型同位同角、world 長軸沿牆、城門與牆列同 rot；附 `--inject-bad` 負向自測注入舊 bug 必 FAIL）列入 run_tests.sh **25/25 PASS** |

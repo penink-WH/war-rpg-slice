@@ -2130,15 +2130,40 @@ func _rs_nail_dialog_cam() -> void:
 ## HUD 任務追蹤截圖：2 條 ACTIVE（Q1 接了不交＋Q4 直接點火）
 func _rs_quest_hud() -> void:
 	if _rs_step_stage == 0:
+		# ★ 先鎖 arena 區（同 skill-cooldown 步的踩雷）：本步排在對話/交付
+		# 之後，場景已不在 arena——run35 實測機位釘在虚空拍出一張糊圖。
+		# 換區要等非同步拼場完成才釘機
+		var dir := _rs_director()
+		if dir == null:
+			return
+		if String(dir.get("current_id")) != "arena":
+			if not _rs_switch_sent:
+				_rs_switch_sent = true
+				dir.call("switch_to_start", &"arena")
+			return
+		_rs_switch_sent = false
+		_rs_tick = 0
+		_rs_step_stage = 3
+		return
+	if _rs_step_stage == 3:
+		# 拼場等待：等 60 幀（同 skill-cooldown 步教訓）
+		_rs_tick += 1
+		_rs_boost_light()
+		if _rs_tick < 60:
+			return
+		_rs_step_stage = 1
+		return
+	if _rs_step_stage == 1:
 		var qs := get_node_or_null("/root/QuestSystem")
 		if qs != null:
 			var st: Dictionary = qs.get("state")
 			st["guard_watch"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
 			st["orphan_heirloom"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
+		_rs_boost_light()
 		_rs_nail_cam(Vector3(0.0, 3.0, 9.0), Vector3(0.0, 1.4, 0.0))
 		_rs_snap_pending = "hud-quests.png"
 		_rs_snap_after = 3
-		_rs_step_stage = 1
+		_rs_step_stage = 2
 		return
 	if _rs_snap_pending == "":
 		_rs_step += 1

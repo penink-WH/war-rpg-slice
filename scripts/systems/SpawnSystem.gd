@@ -886,8 +886,14 @@ func _tick_backlog() -> void:
 	var h: Node = _backlog.pop_front()
 	if h == null or not is_instance_valid(h):
 		return
-	_backlog_guard = 0
+	# ★ 巡拍 run36 踩雷：切區時容器隨舊區 free，但 mon 早被 reparent 走——
+	# 佇列殘留這種「容器已死」的條目，下面 h.get_child(0) 對已釋放物件
+	# 取子節點噴「assign invalid previously freed instance」。先抓 mon
+	# 再一起驗活
 	var mon := h.get_child(0) if h.get_child_count() > 0 else null
+	if mon == null or not is_instance_valid(mon):
+		return
+	_backlog_guard = 0
 	if mon is Node3D:
 		# 解凍＝交還場景：先改 INHERIT 再摘出容器（順序不能反！
 		# 容器 process_mode=ALWAYS，若先摘出，怪在那一瞬是 ALWAYS
