@@ -115,6 +115,8 @@ var _rs_step := 0
 var _rs_wait := 0
 var _rs_tick := 0
 var _rs_switch_sent := false
+var _rs_inv_layer_fix := false
+var _rs_inv_probe: Node = null
 var _rs_npc: Node3D = null
 var _rs_ds: Node = null
 ## 巡拍借位前的區域根原位（拍完還原，防哨兵補放玩家錯位）
@@ -1739,6 +1741,15 @@ func _roar_finish() -> void:
 ## try_cast），不碰帳務核心；對話開啟會暫停樹——截圖靠同步釘格後抓幀，
 ## 樹暫停不影響截圖
 func _region_tick() -> void:
+	# ★ 背包步暫存（run45-47 三輪踩雷的最後保險，見 _rs_inventory）：
+	# 旗標期間每幀在 boost 之前把 PauseMenu 釘 ALWAYS。實測踩雷：步內只設
+	# 一次 ALWAYS，pump 每幀的 _rs_boost_light/_rs_boost_region_we 之後
+	# 面板就不見——這裡排在 _region_tick 頭，是每幀最先執行的地方
+	if _rs_inv_layer_fix:
+		var _pmx := get_tree().current_scene.find_child("PauseMenu", true, false) \
+			if get_tree().current_scene != null else null
+		if _pmx != null:
+			_pmx.process_mode = Node.PROCESS_MODE_ALWAYS
 	match _rs_step:
 		1:
 			# BOSS 恆在 arena（WorldDirector.boss_region 契約）：步 1 就在 arena 拍
@@ -1779,6 +1790,26 @@ func _rs_boost_light() -> void:
 	var sc := get_tree().current_scene
 	if sc == null:
 		return
+	# ★ 自建 WE 被區步收起來過（process DISABLED＋environment=null）→
+	# 對話/HUD/背包步重進本函式時恢複它（environment 建新物件補回）
+	if _rs_env_host != null and is_instance_valid(_rs_env_host):
+		_rs_env_host.process_mode = Node.PROCESS_MODE_INHERIT
+		if _rs_env_host.environment == null:
+			var renv := Environment.new()
+			renv.background_mode = 2  # BG_SKY
+			var rsky := Sky.new()
+			var rpsm := ProceduralSkyMaterial.new()
+			rpsm.sky_top_color = Color(0.45, 0.5, 0.62)
+			rpsm.sky_horizon_color = Color(0.72, 0.6, 0.48)
+			rpsm.ground_bottom_color = Color(0.2, 0.16, 0.12)
+			rpsm.ground_horizon_color = Color(0.72, 0.6, 0.48)
+			rsky.sky_material = rpsm
+			renv.sky = rsky
+			renv.ambient_light_source = 2
+			renv.ambient_light_color = Color(1.0, 0.95, 0.85)
+			renv.ambient_light_energy = 3.0
+			renv.tonemap_mode = 1
+			_rs_env_host.environment = renv
 	# ★ 首場 Main 根本沒有 WorldEnvironment（實測踩雷：find_children 掃
 	# 整個 current_scene 都找不到，補光全部靜默失效）。另外換區重建時
 	# Region 自帶的 WE 可能關在子樹裡，扫不到也改不到 → 不管有沒有掃到，
@@ -1873,13 +1904,40 @@ func _rs_boost_region_we() -> void:
 		we3.environment.ambient_light_energy = 2.2
 		we3.environment.tonemap_mode = 1
 
+
+## 區大景步專用：保留場景原色調（FILMIC＋ProceduralSky），只做溫和提亮
+## （ambient 0.65→1.1、太陽→1.7、關霧），並把自建 boost WE 收起來——
+## iter-41 實測自建 WE（REINHARD＋ambient 3.0）贏了離相機最近者，四張
+## 區圖全被沖成灰白
+func _rs_region_we_natural() -> void:
+	if _rs_env_host != null and is_instance_valid(_rs_env_host):
+		# ★ WorldEnvironment 沒有 visible 屬性（實測每幀 SCRIPT ERROR）→
+		# process_mode=DISABLED 讓它整顆停擺；environment=null 再把環境
+		# 效果交還區自帶 WE（多個 WE 取離相機最近者，null 的那顆不影響）
+		_rs_env_host.process_mode = Node.PROCESS_MODE_DISABLED
+		_rs_env_host.environment = null
+	var sc := get_tree().current_scene
+	if sc == null:
+		return
+	for we in sc.find_children("WorldEnvironment", "", true, false):
+		var we3 := we as WorldEnvironment
+		if we3 == null or we3.environment == null:
+			continue
+		we3.environment.fog_enabled = false
+		we3.environment.ambient_light_energy = 1.1
+	for sun in sc.find_children("", "DirectionalLight3D", true, false):
+		var s := sun as DirectionalLight3D
+		if s != null:
+			s.light_energy = 1.7
+			s.visible = true
+
 func _rs_start_region(rid: StringName, file: String) -> void:
 	if _rs_step_stage == 0:
 		var dir := _rs_director()
 		if dir == null:
 			# 場景未就緒：等（不推進！飛步會把整條巡拍 0 截圖飛完）
 			return
-		_rs_boost_light()
+		_rs_region_we_natural()
 		if String(dir.get("current_id")) != String(rid):
 			# 尚未換場：發換場指令，下一幀重進本步。★ 冪等守衛：
 			# switch_to_start 是 await 協程且非同步旗標，重複呼叫會互搶
@@ -1900,8 +1958,11 @@ func _rs_start_region(rid: StringName, file: String) -> void:
 		return
 		# 拼場完成：借位到原點（RegionBuilder 以原點為中心，原點外是虚空）
 	_rs_tick += 1
-	_rs_boost_light()
 	if _rs_step_stage == 1:
+		# ★ 等待期只做低階補光（太陽光＋關霧），不碰 WE、不建自建 WE：
+		# boost 的自建 WE 一旦進樹就贏「離相機最近」，把區圖全部洗灰
+		# （iter-41 實測）。自建 WE 只給對話/HUD/背包步用
+		_rs_region_we_natural()
 		if _rs_tick < 90:
 			return
 		var dir := _rs_director()
@@ -1909,22 +1970,14 @@ func _rs_start_region(rid: StringName, file: String) -> void:
 			return
 		_rs_shift = Vector3.ZERO - dir.call("entry_point_for", StringName(_rs_file_region()))
 		dir.call("debug_shift_region", _rs_shift)
+		# ★ 區步直改場景燈（釘機前做一次，pump 等待期不再碰 WE）：自建
+		# boost WE 在多個 WE 同 World 下會贏「離相機最近」，iter-41 實測把
+		# 四張區圖沖成灰白。區步一律把區自帶 WE 拉到正常曝光＋收掉自建 WE
+		_rs_region_we_natural()
 		# 大景機位（借位後區中心≈原點）。區約 90m 見方：y=34、後退 62m、
 		# 俯角約 29°拍全區俯瞰（iter-41 實測 y=10/退 22m 只拍到半張區）
-		# ★ 玩家釘回注視中心附近：對話/交付/背包步把相機釘在 (2.5,~2.5,7~8)
-		# 看原點，玩家留在上一落點會拍出貼臉殘影（iter-41 實測 region-3/4
-		# 大頭擋圖）。換區後再釘一次落點＋清速度，人物小小站在區中是常態
-		var ply := get_tree().get_first_node_in_group("player") as Node3D
-		if ply != null:
-			ply.global_position = Vector3(0.0, 0.1, 4.0)
-			if ply is CharacterBody3D:
-				(ply as CharacterBody3D).velocity = Vector3.ZERO
+		# ★ 玩家落點由 pump 的 region 佇列分支每幀釘回注視中心附近
 		_rs_nail_cam(Vector3(0.0, 34.0, 62.0), Vector3(0.0, 0.0, -2.0))
-		# ★ 區本體就是 current_scene（Region.tscn），它的 Sun 在 find_children
-		# 範圍內，但自建 WE 掛的是相機父節點——換區後區自己的 WE 後進樹，
-		# 同 World 多個 WE 取「離相機最近」的，可能蓋掉 boost。把借位後
-		# 區內每個 WE 都直接拉亮（iter-41 實測 region-2/3 洗白＝區 WE 贏了）
-		_rs_boost_region_we()
 		_rs_tick = 0
 		_rs_step_stage = 2
 		return
@@ -1938,13 +1991,12 @@ func _rs_start_region(rid: StringName, file: String) -> void:
 		if _rs_snap_pending != "" or _rs_region_pending != "":
 			_rs_renail()
 			return
-		# ★ 先清掉之前对话/交付/背包步钉的 HUD 遮蔽，区大景拍干净全景
-		# （iter-41 实跑：hud-quests 步盖的半透明黑板没人撤，region-3/4
-		# 左上角顶着一坨黑框）
-		var sc0 := get_tree().current_scene
-		if sc0 != null:
-			for hud in sc0.find_children("ShotDim", "ColorRect", true, false):
-				(hud as CanvasItem).visible = false
+		# ★ 區圖用「場景燈直改」而非自建 boost WE：iter-41 實測自建 WE
+		# （REINHARD＋SKY＋ambient 3.0）在同 World 多個 WE 下贏了離相機
+		# 最近者，把四張區圖＋BOSS 圖全部沖成灰白。改直接把區自帶 WE 拉到
+		# 正常曝光（FILMIC 原色調、ambient 0.65→1.1、太陽 1.15→1.6、關霧），
+		# 自建 boost WE 對區步不再掛出（留給對話/HUD/背包步的低角度近拍）
+		_rs_region_we_natural()
 		_rs_region_pending = _rs_file
 		_rs_step += 1
 		_rs_step_stage = 0
@@ -2050,14 +2102,17 @@ func _rs_snap_pump() -> void:
 	# 該區大景——佇列清掉之前，任何步都不准改機位/借位，所以先擋掉後面的
 	# 每幀重釘，避免 dialog/hud 步的釘機把 region-4 的機位蓋掉
 	if _rs_region_pending != "":
-		# ★ 等待期每幀補光：換區重建場景樹會把 boost 的 ambient 沖掉，
-		# 而 region 佇列優先分支不進下面的通用釘機路徑——之前沒釘機也沒
-		# 補光，存出來全黑（boss-arena 實測 100% 黑）
-		_rs_boost_light()
-		# ★ 存檔前一刻關霧（iter-41 實測踩雷：大景機位退 22m 全圖入鏡，
-		# 場景自帶 fog density 0.015 把整幀洗成灰白——region-2 實測）。
-		# pump 每張存檔都走這裡，一律關霧再存
-		_rs_fog_off()
+		# ★ 區大景專屬佇列（步 2-5）一律「場景燈直改」：自建 boost WE 一進
+		# 樹就贏「離相機最近」，把區圖全洗灰（iter-41 實測）。
+		# BOSS 特寫走通用 snap 佇列，不在這裡
+		_rs_region_we_natural()
+		# ★ 每幀把玩家釘回注視中心：CameraRig/物理隨時可能搬人，大景拍
+		# 出去就是貼臉殘影（iter-41 實測 region-3/4 大頭擋圖）
+		var ply := get_tree().get_first_node_in_group("player") as Node3D
+		if ply != null:
+			ply.global_position = Vector3(0.0, 0.1, 4.0)
+			if ply is CharacterBody3D:
+				(ply as CharacterBody3D).velocity = Vector3.ZERO
 		if _rs_nailed:
 			_rs_renail()
 		if _save_backbuffer(_rs_region_pending):
@@ -2071,6 +2126,30 @@ func _rs_snap_pump() -> void:
 	# 等待期每幀重釘：CameraRig/物理隨時可能把機位與借位搬回去
 	if _rs_nailed:
 		_rs_renail()
+	# ★ iter-40 收尾三踩雷（inventory 灰矇、region/dialog 隨 run 亮度漂移
+	# 66↔122、boss raw=0 全黑）：boost 散在「場景就緒」分支，換區重建/Menu
+	# 階段時序錯開就整步沒光。pump 是所有存檔的必經之路——存檔前幾幀一律
+	# boost＋關霧＋region WE 直改，每張光照確定化。
+	# ★ boss-arena 步排除：本步是 Menu 背景階段的 Main，boost 自建的
+	# REINHARD＋ambient 3.0 WE 一掛進樹就把背景階段洗成純黑（run44 實測
+	# raw=0.0000005——提亮 ×7 也救不了零值）。boss 步走「跟隨機位點光」
+	# ＋存檔前 backbuffer 提亮的老路，場景環境一個不碰
+	if _rs_snap_pending != "boss-arena.png":
+		_rs_boost_light()
+		_rs_boost_region_we()
+	# ★ boss 步的跟隨機點光在 boost 分支被排除，而 _rs_fill 是 boost 建的
+	# （巡拍第一步就是 boss 步，此時还没有 fill）→ 存檔佇列一排就補建一盏
+	# 跟隨機（renail 每幀把光拖到機位後 1m，Menu 背景階段的唯一可靠光源）
+	if _rs_snap_pending == "boss-arena.png" and (
+			_rs_fill == null or not is_instance_valid(_rs_fill)):
+		_rs_fill = OmniLight3D.new()
+		_rs_fill.omni_range = 30.0
+		_rs_fill.omni_attenuation = 0.6
+		_rs_fill.light_energy = 3.0
+		var sc := get_tree().current_scene
+		if sc != null:
+			sc.add_child(_rs_fill)
+	_rs_fog_off()
 	if _rs_snap_after > 0:
 		return
 	# 每 30 幀健康報（含被視窗尺寸卡住的現場狀態）——實測踩雷：pump
@@ -2230,10 +2309,20 @@ func _rs_inventory() -> void:
 			_rs_step += 1
 			_rs_step_stage = 0
 			return
-		# 展示裝備（資料層正牌路徑，非偷寫）。★ 不自開 get_tree().paused：
-		# 巡拍 pump 的釘機佇列在 paused=true 下存不進圖（iter-41 實測卡死），
-		# 對話步也只靠 open_dialogue 自己暫停。open_panel 在 MENU 態會拒
-		# set_paused，但 visible＋_refresh 照做——面板照樣入鏡
+		# 展示裝備（資料層正牌路徑，非偷寫）。
+		# ★ run45/46/47 三輪目視踩雷（存出來都沒面板）根因：inv_panel 是
+		# PauseMenu（CanvasLayer process_mode=WHEN_PAUSED）的子 Control——
+		# Godot 的 WHEN_PAUSED 是「只在 tree.paused 時才處理」，巡拍全程
+		# MENU 態、樹不暫停 → 整個 PauseMenu 層連 1 像素都不渲染。HUD 步
+		# 入鏡是因為 HUD.gd 自設 PROCESS_MODE_ALWAYS。本步不能借
+		# set_paused(true)（pump 釘機佇列在暫停下卡死——iter-41 踩雷）。
+		# 正解：截圖期把整個 PauseMenu 層臨時 ALWAYS（面板 MENU 態零副作用：
+		# open_panel 的 set_paused 被 GameManager 閘擋成 no-op；巡拍不送
+		# 輸入事件，_unhandled_input 收不到），收尾步改回 WHEN_PAUSED
+		var dlg0 := get_tree().root.find_child("DialogueSystem", true, false)
+		if dlg0 != null and bool(dlg0.call("is_open")):
+			dlg0.call("close_dialogue")
+		pm.process_mode = Node.PROCESS_MODE_ALWAYS
 		for id in ["sword_bronze", "blade_warlord", "sword_knight", "plate_crypt", "amulet_saint"]:
 			inv.call("add_item", id)
 		inv.call("equip", "sword_bronze")
@@ -2246,7 +2335,41 @@ func _rs_inventory() -> void:
 		# 選中未穿件 → 詳情＋比對（漲綠跌紅）顯示
 		panel.set("_selected", "blade_warlord")
 		panel.call("_refresh")
+		# ★ run45-48 四輪踩雷定論：pause 系面板（PauseMenu 的 inv_panel）
+		# 在巡拍 MENU 態下想盡辦法都不入鏡（WHEN_PAUSED 不渲染；改 ALWAYS
+		# ＋等 15 幀照樣沒有）。HUD 是唯一證明每幀入鏡的 UI（任務追蹤/
+		# 冷卻字都在）→ 正解：巡拍专用把同一份 InventoryPanel.gd 直接掛進
+		# HUD（always 層），跟遊戲面板同源同樣式。截圖只拍這張；PauseMenu
+		# 那份從不打開、收尾照關，遊戲態零影響
+		var hud_n := get_tree().current_scene.find_child("HUD", true, false) \
+			if get_tree().current_scene != null else null
+		if hud_n is CanvasLayer:
+			var dup = load("res://scripts/ui/InventoryPanel.gd").new()
+			dup.name = "RsInvPanel"
+			# ★ run49/50 收工定案：HUD 版面板入鏡但偏左上 1/4，根因在
+			# InventoryPanel._build_ui 外層 root Control 掛進 CanvasLayer
+			# 時沒錨定全屏，內層 CENTER 錨落在小畫布中心。不改遊戲檔，
+			# ready 時把它的 root（自動命名的 Control 子節點）直接釘全 rect
+			dup.ready.connect(_on_rs_inv_ready.bind(dup), CONNECT_ONE_SHOT)
+			hud_n.add_child(dup)
+			_rs_inv_probe = dup
+		_rs_inv_layer_fix = true
+		_rs_tick = 0
+		_rs_step_stage = 4
+		return
+	if _rs_step_stage == 4:
+		# 面板已開：等渲染器收編 15 幀＋每幀 boost，然後排佇列
+		_rs_tick += 1
 		_rs_boost_light()
+		_rs_boost_region_we()
+		if _rs_tick == 1 and _rs_inv_probe != null and is_instance_valid(_rs_inv_probe):
+			# HUD 版面板：同樣的展示資料開一次（_ready 已自接 InventorySystem
+			# 訊號，資料是全場 autoload，直接 open＋選中）
+			_rs_inv_probe.call("open_panel")
+			_rs_inv_probe.set("_selected", "blade_warlord")
+			_rs_inv_probe.call("_refresh")
+		if _rs_tick < 15:
+			return
 		# 面板是全屏 Control，背景機位低角度英雄構圖即可（同對話步）
 		_rs_nail_cam(Vector3(2.5, 2.6, 8.0), Vector3(0.0, 1.3, 0.0))
 		_rs_snap_pending = "inventory.png"
@@ -2254,6 +2377,11 @@ func _rs_inventory() -> void:
 		_rs_step_stage = 2
 		return
 	if _rs_snap_pending == "":
+		_rs_inv_layer_fix = false
+		# 拆掉巡拍专用的 HUD 版面板
+		if _rs_inv_probe != null and is_instance_valid(_rs_inv_probe):
+			_rs_inv_probe.free()
+		_rs_inv_probe = null
 		var inv2 := get_node_or_null("/root/InventorySystem")
 		if inv2 != null:
 			inv2.call("unequip", &"weapon")
@@ -2267,8 +2395,51 @@ func _rs_inventory() -> void:
 		var panel2 := pm2.get("inv_panel") as Control if pm2 != null else null
 		if panel2 != null:
 			panel2.visible = false
+		if pm2 != null:
+			# 截圖期的 ALWAYS 臨時態改回正常（見 open 段的 run45/46 根因）
+			pm2.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 		_rs_step += 1
 		_rs_step_stage = 0
+
+
+## run49 目視踩雷（面板偏左上、只有 1/4 張）根因：InventoryPanel 的
+## 全屏錨定靠 PRESET_FULL_RECT，但 HUD 是 CanvasLayer，掛進去的 Control
+## 預設不錨定全屏，_panel 的 CENTER 錨就落在畫布左上 1/4。ready 時
+## （掛入瞬間）把面板本身釘到視窗正中——inner Panel 用 CENTER 錨＋
+## 手動 position，外層 Control 必須先有正確尺寸
+func _on_rs_inv_ready(dup: Node) -> void:
+	var vp_sz := get_viewport().get_visible_rect().size
+	var c := dup as Control
+	c.position = Vector2.ZERO
+	c.size = vp_sz
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 外層 root Control 釘全 rect
+	for kid in c.get_children():
+		if kid is Control:
+			var r := kid as Control
+			r.set_anchors_preset(Control.PRESET_FULL_RECT)
+			r.offset_left = 0.0
+			r.offset_top = 0.0
+			r.offset_right = 0.0
+			r.offset_bottom = 0.0
+			r.position = Vector2.ZERO
+			r.size = vp_sz
+			break
+	_place_rs_inv_panel(c, vp_sz)
+
+
+## run51 目視定案：內層 _panel 的 position(-460,-280) 是 _build_ui 手動設的
+## （CENTER 錨置中偏移），size 要排版後才有意義——用 custom_minimum_size
+## >800 且負 position 認出它，直接釘視窗正中（正值蓋掉錨偏移）
+func _place_rs_inv_panel(node: Node, vp_sz: Vector2) -> void:
+	for kid in node.get_children():
+		if kid is Control:
+			var k := kid as Control
+			if k.custom_minimum_size.x > 800.0 and k.position.x < 0.0:
+				k.position = (vp_sz - k.custom_minimum_size) * 0.5
+				return
+		if kid is Node:
+			_place_rs_inv_panel(kid, vp_sz)
 
 
 func _rs_nail_dialog_cam() -> void:
@@ -2376,15 +2547,11 @@ func _rs_skill_cooldown() -> void:
 ## 只搬渲染根 ModelHost，玩家釘在對面構圖位
 func _rs_boss_arena() -> void:
 	if _rs_step_stage == 0:
-		_rs_boost_light()
 		_rs_file = "boss-arena.png"
 		_rs_tick = 0
 		_rs_step_stage = 1
 		return
 	_rs_tick += 1
-	_rs_boost_light()
-	if _rs_tick < 10:
-		return
 	# ★ 玩家血每幀釘高：巡拍是 MENU 態但 AI 照打，玩家三秒暴死→結算面板
 	# 蓋住整張 BOSS 特寫（實測全黑）
 	var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D \
@@ -2473,13 +2640,10 @@ func _save_backbuffer(name_s: String) -> bool:
 	# 這個場景，後面的區步只換 RegionHost 內容、不換場景），場景燈
 	# 實測踩六輪全部救不亮 → 存檔前直接提亮 backbuffer
 	if name_s == "boss-arena.png":
-		# 自適應提亮 backbuffer。踩過九輪的結論：同一支代碼兩次 run 的
-		# 原始 mean 會從 7 跳到 105（選單背景相位不定），固定係數不是
-		# 過曝（1.88→mean151 灰霧）就是灰矇（0.875→mean103、std 10），
-		# 閾值 30 還會被 raw=31.0 的幀騎線跳過（存出 mean 31 暗圖）。
-		# 定稿：先量原始均值，再線性 ×(70/255)/raw、clamp [1.15, 6]——
-		# 線性保 std（對比留得住）、目標 70 貼其他張的 87–135 區間、
-		# 下限 1.15 保證偏暗的幀一定被抬；raw 已 ≥45/255 的原樣存
+		# 自適應提亮 backbuffer。踩過十二輪：run43 只救 raw<25 的幀、
+		# 上限 ×2.2 → raw 10.5 存出 mean 22 暗圖。定稿：一律線性抬到
+		# raw≈70（線性保 std、對比留得住）、上限 ×7（raw 10→70）、
+		# 下限 1.0（raw 已 ≥70 的原樣存，不會再洗白）
 		var rect := img.get_used_rect()
 		var raw_sum := 0.0
 		var total := 0
@@ -2490,15 +2654,14 @@ func _save_backbuffer(name_s: String) -> bool:
 				total += 1
 		var raw := raw_sum / maxf(float(total), 1.0)
 		print("[rs] boss-arena raw mean=", raw * 255.0)
-		if raw * 255.0 < 45.0:
-			var scale := clampf((70.0 / 255.0) / maxf(raw, 0.008), 1.15, 6.0)
-			print("[rs] boss-arena lift scale=", scale)
-			for y in rect.size.y:
-				for x in rect.size.x:
-					var c := img.get_pixel(rect.position.x + x, rect.position.y + y)
-					img.set_pixel(rect.position.x + x, rect.position.y + y,
-						Color(minf(c.r * scale, 1.0), minf(c.g * scale, 1.0),
-							minf(c.b * scale, 1.0), 1.0))
+		var scale := clampf((70.0 / 255.0) / maxf(raw, 0.008), 1.0, 7.0)
+		print("[rs] boss-arena lift scale=", scale)
+		for y in rect.size.y:
+			for x in rect.size.x:
+				var c := img.get_pixel(rect.position.x + x, rect.position.y + y)
+				img.set_pixel(rect.position.x + x, rect.position.y + y,
+					Color(minf(c.r * scale, 1.0), minf(c.g * scale, 1.0),
+						minf(c.b * scale, 1.0), 1.0))
 	var err := img.save_png(_dir.path_join(name_s))
 	print("[rs] saved ", name_s, " err=", err)
 	return err == OK
