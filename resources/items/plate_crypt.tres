@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"plate_crypt"
+display_name = "墓穴板甲"
+description = "陪葬的仪仗板甲，穿它的人早已不在。"
+slot = &"armor"
+rarity = 2
+attack_mult_add = 0.00
+defense_add = 0.20
+max_hp_add = 450
+max_mana_add = 0
+mana_regen_add = 0.0
+drop_chances = {"boss": 1.0}
+drop_weight = 1.0

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"band_bone"
+display_name = "骨环"
+description = "骷髅眼窝里掉出来的骨环，隐隐发热。"
+slot = &"trinket"
+rarity = 0
+attack_mult_add = 0.00
+defense_add = 0.00
+max_hp_add = 0
+max_mana_add = 0
+mana_regen_add = 0.7
+drop_chances = {"warrior": 0.14, "mage": 0.22}
+drop_weight = 1.0

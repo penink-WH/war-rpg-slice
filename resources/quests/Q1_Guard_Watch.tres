@@ -12,5 +12,5 @@ goal_type = "kill"
 goal_target = "warrior"
 goal_count = 3
 xp_reward = 60
-gold_reward = 0
+gold_reward = 10
 turn_in_text = "三具骷髏…幹得漂亮。城門終於能喘口氣了。"

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"vial_mana"
+display_name = "魔力药剂"
+description = "墓穴搁了百年的蓝药，味道像铁锈。"
+slot = &"trinket"
+rarity = 0
+attack_mult_add = 0.00
+defense_add = 0.00
+max_hp_add = 0
+max_mana_add = 100
+mana_regen_add = 0.0
+drop_chances = {"mage": 0.14}
+drop_weight = 1.0

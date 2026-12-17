@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"amulet_saint"
+display_name = "圣徒护符"
+description = "随军圣徒的遗物，握住时心会静下来。"
+slot = &"trinket"
+rarity = 1
+attack_mult_add = 0.00
+defense_add = 0.05
+max_hp_add = 0
+max_mana_add = 0
+mana_regen_add = 1.0
+drop_chances = {"warrior": 0.1, "mage": 0.1, "boss": 0.3}
+drop_weight = 0.7

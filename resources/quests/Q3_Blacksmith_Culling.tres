@@ -12,6 +12,6 @@ goal_type = "kill"
 goal_target = "mage"
 goal_count = 2
 xp_reward = 80
-gold_reward = 0
+gold_reward = 20
 requires = Array[StringName]([&"guard_watch"])
 turn_in_text = "好箭簇。拿去，別客氣——下次給你打把好鎧。"

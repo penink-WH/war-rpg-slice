@@ -16,6 +16,9 @@ signal anim_finished
 @export var faction: StringName = &"monster"
 
 var hp := 100.0
+## iter-39 防禦（減傷比例 0~0.7）：受擊者欄位，玩家由 InventorySystem
+## 裝備加成單點套上（apply_gear_bonuses）；怪物無裝備來源恆 0。
+var defense := 0.0
 ## 最後受擊時刻（真實 ms，take_damage 單點記帳）。0＝從未受擊。
 var last_damage_msec := 0
 var mana := 50.0
@@ -176,8 +179,12 @@ func take_damage(amount: float, from_node: Node3D) -> void:
 	# ≠ 不在挨打——遠端法師在 5m 圈外放風弾）。單點記錄，所有扣血都
 	# 經過本函式。
 	last_damage_msec = Time.get_ticks_msec()
-	var lethal := hp - amount <= 0.0
-	hp = maxf(0.0, hp - amount)
+	# iter-39 防禦減傷：defense 是「受擊者」欄位（玩家由裝備單點套上，
+	# 怪物無來源恆 0）。減傷在記帳之後、扣血之前——受擊時間戳是事實，
+	# 減傷是結果。減傷後的實傷進飄字，玩家看到的是帳面真實數字。
+	var final_amount := amount * (1.0 - clampf(defense, 0.0, 0.7))
+	var lethal := hp - final_amount <= 0.0
+	hp = maxf(0.0, hp - final_amount)
 	hp_changed.emit(hp, _max_hp())
 	# 傷害飄字（FloatingTexts autoload）：受擊者頭頂浮字。from_player＝
 	# 攻擊者是玩家（決定配色：打怪暖白／玩家挨打刺紅）。字掛 CanvasLayer
@@ -185,7 +192,7 @@ func take_damage(amount: float, from_node: Node3D) -> void:
 	# --script 測試模式 class_name/autoload 不在全域命名空間（iter-25 雷）。
 	var ft := get_node_or_null("/root/FloatingTexts")
 	if ft != null:
-		ft.call("popup", self, amount,
+		ft.call("popup", self, final_amount,
 			is_instance_valid(from_node) and bool(from_node.is_in_group("player")),
 			lethal)
 	# 受擊頓幀（HitStop autoload）。只給「玩家砍中怪」與「致命一擊」：

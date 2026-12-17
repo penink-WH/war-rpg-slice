@@ -11,5 +11,5 @@ npc_id = &"merchant_sela"
 goal_type = "collect"
 goal_count = 1
 xp_reward = 50
-gold_reward = 0
+gold_reward = 15
 turn_in_text = "這枚聖物…比我那掛飾值錢十倍。就拿它當傳家的貨吧。"

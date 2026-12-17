@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"sigil_warlord"
+display_name = "将领兵符"
+description = "调动亡灵大军的兵符，符面烫手。"
+slot = &"trinket"
+rarity = 2
+attack_mult_add = 0.12
+defense_add = 0.06
+max_hp_add = 0
+max_mana_add = 0
+mana_regen_add = 1.2
+drop_chances = {"boss": 1.0}
+drop_weight = 1.0

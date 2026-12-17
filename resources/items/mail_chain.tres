@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"mail_chain"
+display_name = "锁子甲"
+description = "骑士团的重甲，环环相扣沉得实。"
+slot = &"armor"
+rarity = 1
+attack_mult_add = 0.00
+defense_add = 0.12
+max_hp_add = 280
+max_mana_add = 0
+mana_regen_add = 0.0
+drop_chances = {"warrior": 0.1, "boss": 0.3}
+drop_weight = 0.7

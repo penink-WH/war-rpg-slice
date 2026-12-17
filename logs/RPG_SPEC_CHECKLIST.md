@@ -1,6 +1,6 @@
 # RPG 規格達標清單（每輪更新，最後一欄寫證據）
 
-最後更新：iter-37（12-17 14:5x）
+最後更新：iter-39（12-17 晚）
 判斷標準：這是一款「能玩 30 分鐘以上的 RPG」，不是一間房打幾隻怪。
 
 | # | 項目 | 最低標 | 現況 | 證據（檔案／測試／截圖） |
@@ -13,7 +13,7 @@
 | 6 | NPC | ≥ 6，可對話、有動畫 | ✅ 達標：7 NPC（鐵匠/商人/衛兵/村長/學者/孤兒/隱士），Knight/Mage glb＋idle 循環動畫，E／觸控交談；學者解鎖制（NpcRegistry） | resources/npcs/*.tres×7；npc_dialog_test＋quest_test PASS |
 | 7 | 對話系統 | 打字機 + ≥2 處選項分支 | ✅ 達標：打字機 34 字/秒＋點擊快進；6 個 NPC 全有 ≥2 選項分支（spec 只要 2 處） | scripts/ui/DialogueSystem.gd；npc_dialog_test（分支導航全鏈）PASS |
 | 8 | 任務 | ≥ 7（主線 3 + 支線 4）+ 日誌 + 追蹤 | ✅ 達標：7 任務（主線 guard_watch→blacksmith_culling→warlord_end 章＋支線 4），QuestSystem 生命週期＋前置放行，HUD 進行中任務追蹤，NPC 對話派工/交付，存檔往返 | resources/quests/*.tres×7、scripts/core/QuestSystem.gd；quest_test PASS（24/24） |
-| 9 | 裝備 | ≥ 15 件、3 部位、稀有度、掉落表 | 0 | |
+| 9 | 裝備 | ≥ 15 件、3 部位、稀有度、掉落表 | ✅ 達標（iter-39）：15 件 .tres（武器 6／護甲 4／飾品 5）、稀有度 3 級（普通/精良/稀有）、掉落表掛怪物 kind（warrior/mage/boss 分池、已持有不再掉、定種子確定性）、防御減傷單點（CharacterBase.take_damage、70% 封頂）、金币随任务入账、存档 snapshot/restore 往返 | resources/items/*.tres×15、scripts/combat/ItemDef.gd、scripts/core/InventorySystem.gd（autoload）、tests/gear_test.gd 列入 run_tests.sh **26/26 PASS**（含装备→攻击/减伤/幂等回基准闭环断言） |
 | 10 | 背包 UI | 裝備／卸下／比較／丟棄 | 0 | |
 | 11 | 技能 | ≥ 8 主動（含 AOE／buff／位移各 1） | 3 | abilities/*.tres |
 | 12 | 敵人種類 | ≥ 6 + 2 BOSS | 3（戰士/法師/骷髏王） | scenes/characters/monsters/ |
@@ -25,14 +25,14 @@
 | 18 | 多人區網 | 2 人可連、看得到彼此、同步血量 | 0 | |
 | 19 | 多人雲端 | 6 碼房間 + 設定文件 + 自動退回 | 0 | |
 | — | ~~Android APK~~ | **不做**（使用者 18:40 指示：只做 macOS） | — | — |
-| 21 | 測試 | tools/run_tests.sh 全 PASS（含新系統） | 24 PASS（含 quest_test 任務全流程） | run_tests.sh |
+| 21 | 測試 | tools/run_tests.sh 全 PASS（含新系統） | 26 PASS（含 gear_test 装备系统全流程） | run_tests.sh |
 | 22 | 官網 | 玩法／按鍵／觸控／多人／≥8 截圖／APK 下載 | v0.1.0 版 | |
 
 ## 本輪要做（agent 自己填下一個最小增量）
-- iter-38c 已完成：#25 牆面角度修復（rot=atan2(-dir.z,dir.x)＋碰撞盒同步旋轉），
-  wall_align_probe 負向自測，25/25 PASS。Android（舊 #20）依使用者指示作廢。
-- 下一輪（iter-39）：#9/#10 裝備與背包（≥15 件、3 部位、稀有度、掉落表）
-  ＋成長經濟（等級/EXP/金幣/商人買賣）。
+- iter-39 已完成：#9 裝備系統（15 件 .tres、3 部位、3 稀有度、掉落表、
+  防御減傷、金币任务入账、存档往返），gear_test 列入 26/26 PASS。
+- 下一輪（iter-40）：#10 背包 UI（裝備／卸下／比較／丟棄）——
+  InventorySystem 資料層已就緒（owned_ids/equip/unequip/bonus_totals）。
 | 23 | 個人介面 | 玩家名稱／頭像徽章／統計／等級屬性／存檔槽（自動1+手動1）／設定，存 `user://profile.cfg` | 0 | |
 | 24 | 世界精緻化 | 4 區視覺可辨（墓穴有頂與火光、高地祭壇、外圍城門營地、競技場觀眾席）、互動設施（寶箱／補血泉／祭壇存檔）、截圖無黑無糊 | 未做 | |
 | 25 | 場地牆面角度 | 各區周邊牆（含入場門那一面與對面）方向正確、不轉 90° | ✅ 達標（iter-38c）：`_wall_run` rot 改 `atan2(-dir.z, dir.x)`（沿 X→0、沿 Z→∓PI/2），碰撞盒 `rotation.y` 同步；四區牆＋城門對齊，巡拍截圖目視確認 | tests/wall_align_probe.gd（牆盒↔模型同位同角、world 長軸沿牆、城門與牆列同 rot；附 `--inject-bad` 負向自測注入舊 bug 必 FAIL）列入 run_tests.sh **25/25 PASS** |

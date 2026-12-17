@@ -11,6 +11,6 @@ npc_id = &"scholar_ianto"
 goal_type = "collect"
 goal_count = 4
 xp_reward = 150
-gold_reward = 0
+gold_reward = 25
 requires = Array[StringName]([&"hermit_scholar"])
 turn_in_text = "共鳴確認了。十二枚齊備，將領的大門就會開——去競技場，結束這一切。"

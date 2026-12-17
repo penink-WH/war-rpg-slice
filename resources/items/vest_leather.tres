@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"vest_leather"
+display_name = "皮甲"
+description = "商队护卫的皮甲，补过好几层。"
+slot = &"armor"
+rarity = 0
+attack_mult_add = 0.00
+defense_add = 0.06
+max_hp_add = 150
+max_mana_add = 0
+mana_regen_add = 0.0
+drop_chances = {"warrior": 0.22, "mage": 0.1}
+drop_weight = 1.0

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"axe_relic"
+display_name = "圣物守卫之斧"
+description = "镇守圣物的最后守卫随葬战斧。"
+slot = &"weapon"
+rarity = 2
+attack_mult_add = 0.30
+defense_add = 0.05
+max_hp_add = 250
+max_mana_add = 0
+mana_regen_add = 0.0
+drop_chances = {"boss": 0.6}
+drop_weight = 0.9

@@ -1799,8 +1799,9 @@ func _rs_boost_light() -> void:
 		env.ambient_light_color = Color(1.0, 0.95, 0.85)
 		env.ambient_light_energy = 3.0
 		env.tonemap_mode = 1  # REINHARD（高 energy 下比 FILMIC 亮得多）
-		env.diffuse_light_energy = 2.0
-		env.specular_light_energy = 2.0
+		# 注意：Godot 4.8 的 Environment 沒有 diffuse/specular_light_energy
+		# （那是 WorldEnvironment 全局設定層級的屬性），寫進去每幀 SCRIPT
+		# ERROR，把 pump 後面的存檔路徑全部打死（實測 run30 只存 1/9 張）
 		_rs_env_host.environment = env
 		# ★ 掛在相机父節點層級：WorldEnvironment 只影響其所在 World 的
 		# 節點子樹，掛根下可能覆蓋不到 RegionHost 子樹（實測自建 WE
@@ -2172,9 +2173,12 @@ func _rs_skill_cooldown() -> void:
 			if get_tree().current_scene != null else null
 		if pl != null:
 			var ab: Resource = null
-			var abils: Array = pl.get("abilities")
-			if abils.size() > 0:
-				ab = abils[0]
+			# ★ abilities 是 Array[AbilityData] 型別數組，get() 取不到物件時回
+			# Nil，賦給 typed Array 每幀 SCRIPT ERROR（實測踩雷：死循環在步 9，
+			# run31 卡 4 分鐘 0 張 skill-cooldown）。改成 get_value + 型別防呆
+			var abils: Variant = pl.get("abilities")
+			if typeof(abils) == TYPE_ARRAY and (abils as Array).size() > 0:
+				ab = (abils as Array)[0] as Resource
 			if ab != null:
 				pl.set("mana", 10000.0)
 				pl.set("cooldowns", {})
@@ -2231,7 +2235,9 @@ func _rs_boss_arena() -> void:
 	# 的 _rs_brighten 旗）。構圖保持看臉機位
 	# ★ 機位繞到 BOSS 正面。實測踩四輪：後 17m 拍成後腦勺
 	# （ModelHost rotation.y=PI → BOSS 面朝 +z 是背；相機改到 -z 側看臉）
-	_rs_nail_cam(Vector3(-2.0, 3.0, -9.0), Vector3(0.0, 2.2, 2.5))
+	# ★ run34 教訓：(-2,3,-9) 離鏡頭最近的松樹擋住半張臉。改高機位
+	# 俯角 34°：樹尖在畫面下緣、BOSS 與拱門完整入鏡
+	_rs_nail_cam(Vector3(0.0, 6.5, -10.5), Vector3(0.0, 1.6, 1.5))
 	if _rs_tick >= 35:
 		# ★ 改走 region 專屬佇列。實測連踩兩輪全黑：本函式每幀釘機靠
 		# stage>0 條件，queue 完 stage 歸零 → 等待期沒人釘機，
@@ -2289,22 +2295,32 @@ func _save_backbuffer(name_s: String) -> bool:
 	# 這個場景，後面的區步只換 RegionHost 內容、不換場景），場景燈
 	# 實測踩六輪全部救不亮 → 存檔前直接提亮 backbuffer
 	if name_s == "boss-arena.png":
-		# 暗部提亮（shadow lift）：c' = c + 0.8*(1-c)*c^0.45。
-		# 踩過七輪：全線性 ×1.55 洗灰（68）、(1-c)c^.35 全量霧景（109）、
-		# 0.85/0.45 太暗（40）、全量 c^.4 發灰（115）、0.75/0.35 灰矇
-		# （74）、分段線性 2.6x/0.25 硬邊太暗（35）、且實測同一支代碼
-		# 兩次 run 的原始 mean 會從 8 跳到 42（選單背景動畫相位不同），
-		# 逐輪調參數是在追移動目標——定稿 0.8/0.45 不再動：暗部
-		# c=0.08 → ×2.9、c=0.3 → ×2.0、亮部 c=0.8 → ×1.06
+		# 自適應提亮 backbuffer。踩過九輪的結論：同一支代碼兩次 run 的
+		# 原始 mean 會從 7 跳到 105（選單背景相位不定），固定係數不是
+		# 過曝（1.88→mean151 灰霧）就是灰矇（0.875→mean103、std 10），
+		# 閾值 30 還會被 raw=31.0 的幀騎線跳過（存出 mean 31 暗圖）。
+		# 定稿：先量原始均值，再線性 ×(70/255)/raw、clamp [1.15, 6]——
+		# 線性保 std（對比留得住）、目標 70 貼其他張的 87–135 區間、
+		# 下限 1.15 保證偏暗的幀一定被抬；raw 已 ≥45/255 的原樣存
 		var rect := img.get_used_rect()
+		var raw_sum := 0.0
+		var total := 0
 		for y in rect.size.y:
 			for x in rect.size.x:
-				var c := img.get_pixel(rect.position.x + x, rect.position.y + y)
-				var lr := c.r + 0.8 * (1.0 - c.r) * pow(c.r, 0.45)
-				var lg := c.g + 0.8 * (1.0 - c.g) * pow(c.g, 0.45)
-				var lb := c.b + 0.8 * (1.0 - c.b) * pow(c.b, 0.45)
-				img.set_pixel(rect.position.x + x, rect.position.y + y,
-					Color(minf(lr, 1.0), minf(lg, 1.0), minf(lb, 1.0), 1.0))
+				var c0 := img.get_pixel(rect.position.x + x, rect.position.y + y)
+				raw_sum += 0.2126 * c0.r + 0.7152 * c0.g + 0.0722 * c0.b
+				total += 1
+		var raw := raw_sum / maxf(float(total), 1.0)
+		print("[rs] boss-arena raw mean=", raw * 255.0)
+		if raw * 255.0 < 45.0:
+			var scale := clampf((70.0 / 255.0) / maxf(raw, 0.008), 1.15, 6.0)
+			print("[rs] boss-arena lift scale=", scale)
+			for y in rect.size.y:
+				for x in rect.size.x:
+					var c := img.get_pixel(rect.position.x + x, rect.position.y + y)
+					img.set_pixel(rect.position.x + x, rect.position.y + y,
+						Color(minf(c.r * scale, 1.0), minf(c.g * scale, 1.0),
+							minf(c.b * scale, 1.0), 1.0))
 	var err := img.save_png(_dir.path_join(name_s))
 	print("[rs] saved ", name_s, " err=", err)
 	return err == OK

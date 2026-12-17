@@ -11,5 +11,5 @@ npc_id = &"orphan_pim"
 goal_type = "collect"
 goal_count = 1
 xp_reward = 40
-gold_reward = 0
+gold_reward = 15
 turn_in_text = "真的回來了！謝謝你，大哥哥！"

@@ -68,6 +68,16 @@ func popup_heal(target: Node3D, amount: float) -> void:
 	_add_text(target, "＋%d" % int(round(amount)), COLOR_HEAL, 1.0)
 
 
+## 通用文字飄字（iter-39 掉落「获得：青銅短劍」）：治療綠、尺寸 1.0，
+## 與傷害/治療共用軌道。走入口不直達 _add_text：外部不碰內部配色表。
+func popup_label(target: Node3D, text: String) -> void:
+	if _layer == null or not is_instance_valid(target) or text == "":
+		return
+	if _items.size() >= MAX_ACTIVE:
+		_kill_at(0)
+	_add_text(target, text, COLOR_HEAL, 1.0)
+
+
 func _add_text(target: Node3D, text: String, col: Color, size_mult: float) -> void:
 	var label := Label.new()
 	label.text = text

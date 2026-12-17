@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"staff_oak"
+display_name = "橡木法杖"
+description = "墓穴法师的旧杖，杖头还留着微光。"
+slot = &"weapon"
+rarity = 0
+attack_mult_add = 0.06
+defense_add = 0.00
+max_hp_add = 0
+max_mana_add = 80
+mana_regen_add = 0.0
+drop_chances = {"mage": 0.22}
+drop_weight = 1.0

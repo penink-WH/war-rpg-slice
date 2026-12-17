@@ -12,6 +12,6 @@ goal_type = "kill"
 goal_target = "boss"
 goal_count = 1
 xp_reward = 400
-gold_reward = 0
+gold_reward = 60
 requires = Array[StringName]([&"blacksmith_culling", &"scholar_relic", &"merchant_locket"])
 turn_in_text = "將領倒了……聖戰終於結束了。歷史會記住你的名字。"

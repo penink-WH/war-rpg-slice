@@ -511,3 +511,30 @@
 - Android（舊 #20）依使用者 18:40 指示作廢：只做 macOS。
 - 收尾：官網 site/index.html 移除 Android 觸控區塊與 APK 下載鈕（使用者
   18:40 指示只做 macOS），特色卡改「鍵鼠操作」、已知問題去 debug 簽名句。
+
+## iter-39（12-17 晚）— #9 裝備系統（checklist #9 ✅）
+- **資料層**：`scripts/combat/ItemDef.gd`（class_name Resource：slot/rarity/
+  五項加成/drop_chances/drop_weight）＋ `resources/items/*.tres` 15 件
+  （武器 6／護甲 4／飾品 5；稀有度 COMMON/UNCOMMON/RARE 3 級；每件
+  ≥1 項戰鬥數值＋≥1 種怪掉落來源，禁零消費資料）。
+- **InventorySystem autoload**（scripts/core/）：掉落（聽 monster_died →
+  roll_drop，已持有不再進候選＝不可重複取得；drop_seed 可定種子）、
+  裝備（equip/unequip 同部位換下、equipment_changed 訊號）、金币
+  （quest_completed → QuestDef.gold_reward 入帳＋飄字，7 任務 10~60 金）、
+  存檔 snapshot/restore（髒數據清洗：未知 id 丟棄、裝備引用未持有 id 清空）。
+- **戰鬥數值單點**：PlayerController.apply_gear_bonuses（基準+加成覆寫式
+  冪等）；CharacterBase 新增 `defense`＋take_damage 減傷（70% 封頂，
+  怪物無來源恆 0，飄字用實傷）。任務 .tres 全部補 gold_reward（10~60）。
+- **踩雷（基準污染）**：CharacterStats 是全域快取共享 Resource——換區重進
+  的新玩家 stats 現值可能已被上一局裝備寫髒。試過 .tres load() 重取
+  （回同一髒實例）、文字 parse（匯出 remap 不可靠）都錯；最終方案＝
+  現值＋雙守門（本實例未記過 ＋ equipment_hook_count()==0 即本進程還沒
+  人套過裝）。配套：SaveSystem.apply_quest_state 不再搶先 apply_to、
+  InventorySystem.restore 不 emit equipment_changed（防打中上一局殘留線）。
+- **測試**：新增 tests/gear_test.gd（第 26 項）——資料契約／roll_drop 定
+  種子確定性＋不可重複＋池抽空不掉／真 Main 玩家裝卸閉環（攻擊 +0.47、
+  100 傷實扣 ~74、卸裝冪等回基準）／任務金幣真訊號入帳／快照還原＋清洗。
+  進鏈前輪詢 equipment_hook_count()>0（_enter_hook 尾端才接線，早一幀
+  量到髒值——踩坑）。另以臨時 probe 驗 SaveSystem 真檔端到端（存 77 金
+  ＋sword_knight → 清場 → 讀回全對，檔已刪）。
+- 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **26/26 PASS**。

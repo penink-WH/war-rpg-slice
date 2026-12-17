@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/ItemDef.gd" id="1_itemdef"]
+
+[resource]
+script = ExtResource("1_itemdef")
+id = &"blade_warlord"
+display_name = "亡灵将领巨刃"
+description = "从亡灵将领手中夺下的黑铁巨刃，挥动时有低鸣。"
+slot = &"weapon"
+rarity = 2
+attack_mult_add = 0.35
+defense_add = 0.00
+max_hp_add = 0
+max_mana_add = 0
+mana_regen_add = 0.0
+drop_chances = {"boss": 1.0}
+drop_weight = 1.0

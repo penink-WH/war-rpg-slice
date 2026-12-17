@@ -28,6 +28,16 @@ const ENEMY_DETECT_RADIUS := 5.0      # 偵測圈（公尺）
 var _combat_since := -OUT_OF_COMBAT_MS  # 最後「圈內有敵」時刻（ms）
 var _heal_accum := 0.0                  # 飄字節流累積（湊滿 1 點浮一字）
 
+# iter-39：裝備加成（基準＝resources/characters/Player.tres 原始值，
+# _enter_hook 從 .tres 重取一次；之後全部「基準+加成」覆寫，冪等）
+var _inventory: Node = null
+var _gear_base_ready := false
+var _base_attack_mult := 1.0
+var _base_mana_regen := 0.0
+var _base_hp_regen := 0.0
+var _base_max_mana := 0.0
+var _base_max_hp := 0.0
+
 
 func _enter_hook() -> void:
 	# faction 必須在進樹前（.tscn）就設為 player，這裡不再改（Godot 4.8 的
@@ -42,11 +52,84 @@ func _enter_hook() -> void:
 		cooldowns[ab.id] = 0.0
 	mana_regen = stats.mana_regen if stats != null else 0.0
 	hp_regen = stats.hp_regen if stats != null and stats.hp_regen > 0.0 else hp_regen
+	# iter-39：記裝備前的基準（★ 只記一次、且在套裝之前）。
+	# 基準來源＝stats 現值，但必須守兩個門：
+	#  1. _gear_base_ready＝本「實例」沒記過（換區重進的新實例要重記，
+	#     否則沿用舊實例基準會錯——踩坑：跨實例共用旗標致卸裝不回基準）
+	#  2. 本進程還沒套過裝（InventorySystem.equipment_hook_count()==0）：
+	#     此時 stats 現值必為乾淨值。讀檔局的存量裝備要等本 hook 之後
+	#     的 apply_to 才寫進 stats（順序：記基準 → apply_to），天然安全。
+	# 為什麼不從 .tres 重取：load() 回全域快取同一實例（髒）、文字 parse
+	# 在匯出 remap 環境不可靠——兩條路都踩過坑，現值＋守門是唯一穩的。
+	if not _gear_base_ready and stats != null:
+		var inv0 := get_node_or_null("/root/InventorySystem")
+		var clean := inv0 == null or int(inv0.call("equipment_hook_count")) == 0
+		if clean:
+			_gear_base_ready = true
+			_base_attack_mult = stats.attack_damage_mult
+			_base_mana_regen = float(stats.mana_regen)
+			_base_hp_regen = float(stats.hp_regen)
+			_base_max_mana = float(stats.max_mana)
+			_base_max_hp = float(stats.max_hp)
 	GameManager.player_hp_changed.emit(hp, _max_hp())
 	GameManager.player_mana_changed.emit(mana, _max_mana())
 	hp_changed.connect(func(h, m): GameManager.player_hp_changed.emit(h, m))
 	mana_changed.connect(func(v, m): GameManager.player_mana_changed.emit(v, m))
 	died.connect(func(): GameManager.on_player_died())
+	# iter-39：裝備加成接入點（autoload 經樹取，--script 測試局照樣可用）。
+	# 只接一次：換區重進時新玩家實例接新線，舊實例連同連線一併 free
+	_inventory = get_node_or_null("/root/InventorySystem")
+	if _inventory != null:
+		if not _inventory.is_connected(
+				"equipment_changed", Callable(self, "_on_equipment_changed")):
+			_inventory.call("apply_to", self)
+			_inventory.connect(
+				"equipment_changed", Callable(self, "_on_equipment_changed"))
+
+
+## iter-39：裝備變更 → 重新套用全部加成。
+## 上限類一律走「還原基準 + 加成」的算術覆寫（非累加），重複呼叫冪等。
+func _on_equipment_changed(_slot: StringName, _item: Resource) -> void:
+	if _inventory != null:
+		_inventory.call("apply_to", self)
+
+
+## iter-39：InventorySystem 加成套用點（基準值 + 裝備加值，全部覆寫式、冪等）。
+## 由 InventorySystem.apply_to 呼叫——強度來源只在背包一處。
+func apply_gear_bonuses(bonus: Dictionary) -> void:
+	if stats != null:
+		stats.attack_damage_mult = _base_attack_mult \
+			+ float(bonus.get("attack_mult_add", 0.0))
+	# HP 上限：一律從基準覆寫。提高先補差值、降低先鉗現值，血條即時對。
+	if stats != null and _base_max_hp > 0.0:
+		var new_max_hp := _base_max_hp + float(bonus.get("max_hp_add", 0.0))
+		var prev := float(stats.max_hp)
+		if not is_equal_approx(new_max_hp, prev):
+			stats.max_hp = new_max_hp
+			if new_max_hp > prev:
+				hp += new_max_hp - prev
+			else:
+				hp = minf(hp, new_max_hp)
+			hp_changed.emit(hp, _max_hp())
+	var mr: float = _base_mana_regen + float(bonus.get("mana_regen_add", 0.0))
+	# 回魔下限 0.1：完全封死回魔會讓火球打完無法再回（經濟測試紅線）
+	mana_regen = maxf(0.1, mr)
+	# 魔力上限同 HP：從基準覆寫，不讀可能被上一局污染的 max_mana
+	if _base_max_mana > 0.0:
+		var new_max_mana := _base_max_mana + float(bonus.get("max_mana_add", 0.0))
+		if new_max_mana > max_mana:
+			# 藍上限提高：現值按比例抬升，不讓「裝完藍變少」
+			var ratio := 1.0
+			if max_mana > 0.0:
+				ratio = clampf(mana / max_mana, 0.0, 1.0)
+			max_mana = new_max_mana
+			mana = minf(max_mana, maxf(mana, ratio * max_mana))
+		elif new_max_mana < max_mana:
+			# 藍上限降低（卸藍裝）：先壓 max 再鉗 mana
+			max_mana = new_max_mana
+			mana = minf(mana, max_mana)
+	# 防禦：CharacterBase 無 stats 的怪不受影響（defense 預設 0）
+	defense = clampf(float(bonus.get("defense_add", 0.0)), 0.0, 0.7)
 
 
 func _unhandled_input(event: InputEvent) -> void:
