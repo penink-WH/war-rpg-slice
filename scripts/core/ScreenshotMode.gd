@@ -1909,15 +1909,16 @@ func _rs_start_region(rid: StringName, file: String) -> void:
 			return
 		_rs_shift = Vector3.ZERO - dir.call("entry_point_for", StringName(_rs_file_region()))
 		dir.call("debug_shift_region", _rs_shift)
-		# 大景機位（借位後區中心≈原點）。★ outskirts spawn 就在原點：機位
-		# 壓太低會卡進玩家身體拍成貼臉（實測）。區約 90m 見方，退 22m 只拍
-		# 到半張區＋玩家佔滿畫面（iter-41 實測 region-2 一隻 skeletons 擋
-		# 半張圖）。抬高拉遠拍全區俯瞰，玩家另外押出鏡頭外
-		# ★ 玩家搬出鏡頭：借位把玩家出生點搬到原點＝玩家正站相機注視中心。
-		# 大景拍的是區不是玩家，把玩家掛到區外遠處（不受借位影響）
+		# 大景機位（借位後區中心≈原點）。區約 90m 見方：y=34、後退 62m、
+		# 俯角約 29°拍全區俯瞰（iter-41 實測 y=10/退 22m 只拍到半張區）
+		# ★ 玩家釘回注視中心附近：對話/交付/背包步把相機釘在 (2.5,~2.5,7~8)
+		# 看原點，玩家留在上一落點會拍出貼臉殘影（iter-41 實測 region-3/4
+		# 大頭擋圖）。換區後再釘一次落點＋清速度，人物小小站在區中是常態
 		var ply := get_tree().get_first_node_in_group("player") as Node3D
 		if ply != null:
-			ply.global_position = Vector3(0.0, -80.0, 0.0)
+			ply.global_position = Vector3(0.0, 0.1, 4.0)
+			if ply is CharacterBody3D:
+				(ply as CharacterBody3D).velocity = Vector3.ZERO
 		_rs_nail_cam(Vector3(0.0, 34.0, 62.0), Vector3(0.0, 0.0, -2.0))
 		# ★ 區本體就是 current_scene（Region.tscn），它的 Sun 在 find_children
 		# 範圍內，但自建 WE 掛的是相機父節點——換區後區自己的 WE 後進樹，
@@ -1937,6 +1938,13 @@ func _rs_start_region(rid: StringName, file: String) -> void:
 		if _rs_snap_pending != "" or _rs_region_pending != "":
 			_rs_renail()
 			return
+		# ★ 先清掉之前对话/交付/背包步钉的 HUD 遮蔽，区大景拍干净全景
+		# （iter-41 实跑：hud-quests 步盖的半透明黑板没人撤，region-3/4
+		# 左上角顶着一坨黑框）
+		var sc0 := get_tree().current_scene
+		if sc0 != null:
+			for hud in sc0.find_children("ShotDim", "ColorRect", true, false):
+				(hud as CanvasItem).visible = false
 		_rs_region_pending = _rs_file
 		_rs_step += 1
 		_rs_step_stage = 0
@@ -1983,11 +1991,6 @@ func _rs_renail() -> void:
 	var dir := _rs_director()
 	if dir != null:
 		dir.call("debug_shift_region", _rs_shift)
-		# ★ 每幀把玩家押回區外：大景步借位後玩家會站在注視中心，任何一步
-		# 漏押就拍進區圖正中央（iter-41 實測 region-2 玩家擋半張圖）
-		var ply := get_tree().get_first_node_in_group("player") as Node3D
-		if ply != null:
-			ply.global_position = Vector3(0.0, -80.0, 0.0)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -2227,19 +2230,19 @@ func _rs_inventory() -> void:
 			_rs_step += 1
 			_rs_step_stage = 0
 			return
-		# 展示裝備（資料層正牌路徑，非偷寫）。★ 開面板走正牌 open_panel
-		# （它只認 GameManager PLAYING/PAUSED 態），但巡拍契約鎖 MENU 壓 AI
-		# 與結算（iter-38 踩雷：state 借 PLAYING 會放 AI 咬玩家、結算面板
-		# 蓋圖）。暫態借 PLAYING 呼叫，立刻鎖回 MENU＋直寫 paused，AI 不會
-		# 多跑一幀（AI 走 physics，MENU 態下 process_mode 已被結算態壓住）
+		# 展示裝備（資料層正牌路徑，非偷寫）。★ 不自開 get_tree().paused：
+		# 巡拍 pump 的釘機佇列在 paused=true 下存不進圖（iter-41 實測卡死），
+		# 對話步也只靠 open_dialogue 自己暫停。open_panel 在 MENU 態會拒
+		# set_paused，但 visible＋_refresh 照做——面板照樣入鏡
 		for id in ["sword_bronze", "blade_warlord", "sword_knight", "plate_crypt", "amulet_saint"]:
 			inv.call("add_item", id)
 		inv.call("equip", "sword_bronze")
 		inv.call("add_gold", 128)
-		GameManager.state = GameManager.AppState.PLAYING
 		panel.call("open_panel")
-		GameManager.state = GameManager.AppState.MENU
-		get_tree().paused = true
+		if not bool(panel.call("is_open")):
+			_rs_step += 1
+			_rs_step_stage = 0
+			return
 		# 選中未穿件 → 詳情＋比對（漲綠跌紅）顯示
 		panel.set("_selected", "blade_warlord")
 		panel.call("_refresh")
@@ -2256,17 +2259,14 @@ func _rs_inventory() -> void:
 			inv2.call("unequip", &"weapon")
 			for id in ["sword_bronze", "blade_warlord", "sword_knight", "plate_crypt", "amulet_saint"]:
 				inv2.call("discard", id)
-		# 關面板＝走正牌 close_panel（清丟棄確認態＋解暫停），但巡拍契約
-		# 鎖 MENU：close 後立刻鎖回 MENU＋維持 get_tree().paused 交還 pump
-		# 的釘機佇列（iter-41 踩過直接 visible=false 繞過 close 的髒態）
-		GameManager.state = GameManager.AppState.PLAYING
+		# 關面板：正牌 close_panel 只在真正暫停過才解暫停；本步從不暫停，
+		# 直接 hide 面板＋清丟棄確認態即可（借 PLAYING 態呼叫 close 會
+		# 讓 GameManager 誤進 PLAYING，放 AI 咬人——iter-41 踩雷路徑）
 		var pm2 := get_tree().current_scene.find_child("PauseMenu", true, false) \
 			if get_tree().current_scene != null else null
-		var panel2: Node = pm2.get("inv_panel") if pm2 != null else null
+		var panel2 := pm2.get("inv_panel") as Control if pm2 != null else null
 		if panel2 != null:
-			panel2.call("close_panel")
-		GameManager.state = GameManager.AppState.MENU
-		get_tree().paused = false
+			panel2.visible = false
 		_rs_step += 1
 		_rs_step_stage = 0
 
@@ -2308,12 +2308,12 @@ func _rs_quest_hud() -> void:
 			var st: Dictionary = qs.get("state")
 			st["guard_watch"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
 			st["orphan_heirloom"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
+		# ★ run40 目視：本步是 arena（換區後），(0,4.5,15) 拍出去大半是天空。
+		# run41 教訓：renail 每幀把玩家押到 (0,-80,0)，機位若釘在玩家正東
+		# +z 軸上，玩家後背整條擋畫面正中——機位偏東 6m 錯開中軸，
+		# 俯角壓向王座（同 boss 步 y6.5/z-10.5 的構圖比例）
 		_rs_boost_light()
-		# ★ run38 目視：(0,3,9)→(0,1.4,0) 拍出去大半是天空，HUD 圖看不出
-		# 場景。改 15m 外俯角 11.5°壓向城門——城門帶（z≲6）完整進畫面下
-		# 半部、地平線落在畫面中線附近（run39 踩雷：9m 機位被近景沙地
-		# 吃掉下半部，遠處城門只剩指甲大）
-		_rs_nail_cam(Vector3(0.0, 4.5, 15.0), Vector3(0.0, 1.5, 0.0))
+		_rs_nail_cam(Vector3(6.0, 5.0, 10.0), Vector3(0.0, 1.6, 0.0))
 		_rs_snap_pending = "hud-quests.png"
 		_rs_snap_after = 3
 		_rs_step_stage = 2

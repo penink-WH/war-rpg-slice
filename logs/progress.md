@@ -629,3 +629,13 @@
   戰利品特色卡改「按 Tab 穿脫」、已知問題移除「背包 UI」；README 按鍵表
   +Tab；STORE_ASSETS +inventory.png。site/img 與 store/screenshots 以
   run40 重製。
+
+## iter-40 收尾三（12-17 晚）— hud-quests 機位再修（run42 定稿）
+- 上節「(0,4.5,15) 定案」是拿 run38 舊圖（鎖區修復前場景在 outskirts、
+  機位釘城門正面剛好對）下的判斷；run40 鎖區後場景換回 **arena**，同一組
+  座標拍出去又變大半天空。run41 再踩：機位釘玩家出生點正東 +z 軸上，
+  renail 每幀把玩家押到 (0,-80,0) 的過程中後背整條擋死畫面正中。
+- **run42 定稿 (6,5,10)→(0,1.6,0)**：偏東 6m 錯開中軸、俯角壓向拱門，
+  城門建築＋英雄＋四行任務追蹤同框。run42 10/10 mean 66–91（本輪選單
+  背景相位偏暗但全部 ≥30 OK）、0 SCRIPT ERROR。
+- store/screenshots/ 與 site/img/（10 張）以 run42 重製。
