@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="NpcDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/NpcDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"hermit_yorun"
+display_name = "隱士尤倫"
+region = &"highlands"
+anchor = &"spawn"
+pos = Vector3(-8, 1.6, 6)
+facing = 0.0
+model = &"MAGE"
+dialogue = {
+	"start": {
+		"text": "風把活人的氣味送上來了。上來吧，台頂的藍火不燒自己人。",
+		"choices": [
+			{"text": "藍火是什麼？", "next": "fire"},
+			{"text": "「血誓戰將」在哪裡？", "next": "warlord"}
+		]
+	},
+	"fire": {
+		"text": "聖戰年代最後一支守軍的誓約就燒在這裡。誓約在，門就開——你已經收齊了鑰匙，對吧？"
+	},
+	"warlord": {
+		"text": "就在祭壇台下，等他等了三百年。他聽得見自己的名字——你每收一枚聖物，他就睜一次眼。"
+	}
+}

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="NpcDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/NpcDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"guard_aldic"
+display_name = "衛兵阿爾迪克"
+region = &"outskirts"
+anchor = &"exit:arena"
+pos = Vector3(0, 0, 18)
+facing = 0.0
+model = &"KNIGHT"
+dialogue = {
+	"start": {
+		"text": "站住——競技場的方向？你眼睛沒瞎的話就該看見那兒飄著骨頭。",
+		"choices": [
+			{"text": "競技場裡到底有什麼？", "next": "arena"},
+			{"text": "我要去高地祭壇。", "next": "highlands"}
+		]
+	},
+	"arena": {
+		"text": "骨战士、骨法師，還有一個自稱領主的大家伙。上個月進去的整隊衛兵，回來的是風聲。"
+	},
+	"highlands": {
+		"text": "從東門穿墓穴上高地。三層祭壇台，台頂那盞藍火沒熄過——守火的，比火還冷。"
+	}
+}

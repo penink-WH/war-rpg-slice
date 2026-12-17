@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="NpcDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/NpcDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"merchant_sela"
+display_name = "商人席拉"
+region = &"outskirts"
+anchor = &"exit:highlands"
+pos = Vector3(-10, 0, -20)
+facing = -1.5708
+model = &"MAGE"
+dialogue = {
+	"start": {
+		"text": "噓——小聲點。我的貨是从墓穴邊上撿來的，見光就沒了。",
+		"choices": [
+			{"text": "賣藥水嗎？", "next": "goods"},
+			{"text": "墓穴裡有什麼？", "next": "catacomb"}
+		]
+	},
+	"goods": {
+		"text": "治療藥水，貨真價實。被骷髏追得滿街跑的時候，你就會想起我了。",
+		"next": "bye"
+	},
+	"catacomb": {
+		"text": "九宮格的牆，走錯一格就是死路。中間的石棺別碰——那是「墓穴監工」的床。",
+		"next": "bye"
+	},
+	"bye": {
+		"text": "成交與否，都祝你活著回來。"
+	}
+}

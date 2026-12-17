@@ -12,6 +12,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/PauseMenu.tscn" id="10"]
 [ext_resource type="PackedScene" path="res://scenes/characters/monsters/BoneWarlord.tscn" id="11"]
 [ext_resource type="Script" path="res://scripts/ui/TouchControls.gd" id="12"]
+[ext_resource type="Script" path="res://scripts/main/InteractGate.gd" id="13"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1")
@@ -20,6 +21,9 @@ script = ExtResource("1")
 script = ExtResource("2")
 
 [node name="RegionHost" type="Node3D" parent="WorldDirector"]
+
+[node name="InteractGate" type="Node" parent="."]
+script = ExtResource("13")
 
 [node name="Player" parent="." instance=ExtResource("3")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -3.5)

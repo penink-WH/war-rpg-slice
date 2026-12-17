@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="NpcDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/NpcDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"scholar_ianto"
+display_name = "學者安迪安"
+region = &"catacomb"
+anchor = &"spawn"
+pos = Vector3(8, 0, 6)
+facing = 3.1416
+model = &"MAGE"
+dialogue = {
+	"start": {
+		"text": "小心腳下。這一層的每塊磁磚下面，都睡著一個不想被叫醒的家伙。",
+		"choices": [
+			{"text": "你在這裡研究什麼？", "next": "study"},
+			{"text": "讓開，我要收聖物。", "next": "rude"}
+		]
+	},
+	"study": {
+		"text": "墓誌。寫著高地祭壇的最後守軍不是人，是「血誓戰將」——他用整支軍隊的命發過誓。你要去高地，就把刀磨快點。",
+		"next": "end"
+	},
+	"rude": {
+		"text": "粗魯。聖物不認粗魯的人——開玩笑的，它們誰都認。去吧，別碰中央石棺。",
+		"next": "end"
+	},
+	"end": {
+		"text": "我在第三排墓龕之間有盞燈。迷路就循著光來找我。"
+	}
+}

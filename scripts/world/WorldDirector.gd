@@ -13,11 +13,14 @@ extends Node3D
 signal region_entered(region_id: StringName)
 
 const REGIONS_DIR := "res://resources/regions/"
+const NPCS_DIR := "res://resources/npcs/"
 const REGION_SCENE := "res://scenes/world/Region.tscn"
+const NPC_SCENE := "res://scenes/world/Npc.tscn"
 const PORTAL_ARCH := "res://assets/models/environment/walls/wall_doorway.glb"
 
 var current_id: StringName = &""
 var _defs := {}                    # id -> RegionDef
+var _npcs := {}                    # npc id -> NpcDef（全區掃描，進區按 region 篩）
 var _region_root: Node3D = null    # 目前區域容器（統一命名 "World"）
 var _switching := false
 var _fade: ColorRect = null
@@ -31,7 +34,14 @@ var _relic_scene: PackedScene = null
 
 func _ready() -> void:
 	_load_defs()
+	_load_npcs()
 	_build_fade()
+	# 對話系統跨區單例（iter-36）：掛本節點而非區域容器——切區重建玩家/區域時
+	# 對話 UI 不中斷；對話中由 DialogueSystem 直接鎖玩家移動輸入
+	if get_node_or_null("DialogueSystem") == null:
+		var ds := preload("res://scenes/ui/Dialogue.tscn").instantiate()
+		ds.name = "DialogueSystem"
+		add_child(ds)
 	_enter(&"arena")
 
 
@@ -48,6 +58,23 @@ func _load_defs() -> void:
 			var rd := load(REGIONS_DIR + f)
 			if rd != null and rd.id != &"":
 				_defs[rd.id] = rd
+		f = dir.get_next()
+	dir.list_dir_end()
+
+
+## NPC 定義掃描（iter-36，NpcDef 以 region 欄位自報家門，區不持名冊）
+func _load_npcs() -> void:
+	_npcs.clear()
+	var dir := DirAccess.open(NPCS_DIR)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var f := dir.get_next()
+	while f != "":
+		if f.ends_with(".tres"):
+			var nd := load(NPCS_DIR + f)
+			if nd != null and nd.id != &"" and _defs.has(nd.region):
+				_npcs[nd.id] = nd
 		f = dir.get_next()
 	dir.list_dir_end()
 
@@ -106,7 +133,44 @@ func _enter(id: StringName, free_old := true) -> void:
 		return
 	_place_portals(def)
 	_inject_ambush(def)
+	_place_npcs()
 	region_entered.emit(id)
+
+
+## 本區 NPC 進場（iter-36，掛區域容器：切區連容器 free，天然零跨區殘留）。
+## 站位解析 anchor："spawn"＝出生點旁；"exit:<區id>"＝該門口內縮 4m 面向門口；
+## 錨點查不到退回 .tres 的 pos。--script 測試模式下 Npc.tscn 载入照樣可用
+## （preload 常量路徑，非 class_name 解析，舊坑不觸發）。
+func _place_npcs() -> void:
+	if _region_root == null or _npcs.is_empty():
+		return
+	var has_exits := _region_root.has_method("get_exit_points")
+	var spawn_v: Vector3 = (
+		_region_root.get_spawn_point() if has_exits else Vector3.ZERO)
+	var npc_root := Node3D.new()
+	npc_root.name = "Npcs"
+	_region_root.add_child(npc_root)
+	var npc_ps: PackedScene = load(NPC_SCENE)
+	for nid in _npcs:
+		var nd: Resource = _npcs[nid]
+		if nd.region != current_id:
+			continue
+		var at: Vector3 = nd.pos
+		var face: float = nd.facing
+		var anchor := String(nd.anchor)
+		if anchor == "spawn" and has_exits:
+			at = spawn_v + Vector3(3.0, 0, 3.0)
+			face = PI * 0.75
+		elif anchor.begins_with("exit:") and has_exits:
+			var exits: Dictionary = _region_root.call("get_exit_points")
+			var door: Vector3 = exits.get(StringName(anchor.substr(5)), Vector3(INF, 0, INF))
+			if absf(door.x) < 9000.0:
+				var inward := (spawn_v - door).normalized()
+				at = door + inward * 4.0
+				face = atan2(inward.x, inward.z) + PI
+		var inst := npc_ps.instantiate()
+		inst.call("setup", nd, at, face)
+		npc_root.add_child(inst)
 
 
 ## 把 .tres 佈防設定＋注入的場景交給區域生成器（RegionBuilder 下一幀生成）。

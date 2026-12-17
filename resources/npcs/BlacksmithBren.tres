@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="NpcDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/NpcDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"blacksmith_bren"
+display_name = "鐵匠布倫"
+region = &"outskirts"
+anchor = &"spawn"
+pos = Vector3(6, 0, 4)
+facing = 1.5708
+model = &"KNIGHT"
+dialogue = {
+	"start": {
+		"text": "又是你。遺蹟裡的聖物越撿越多，你打算把它們全都背在身上嗎？",
+		"choices": [
+			{"text": "這些聖物是拿來做什麼的？", "next": "relics"},
+			{"text": "你有什麼可以賣的嗎？", "next": "shop"}
+		]
+	},
+	"relics": {
+		"text": "聖物是聖戰年代留下的結界核心。收齊十二枚，遺蹟深處的大門就會為你打開。競技場裡那些骷髏，就是在替門守關。",
+		"next": "shop"
+	},
+	"shop": {
+		"text": "我的爐子還熱著。擊殺魔物賺的硬幣別亂花，先添一件好鎧。",
+		"next": "warn"
+	},
+	"warn": {
+		"text": "還有件事——地下墓穴的「墓穴監工」在找聖物。它手裡的骨杖，比我的錘子還硬。",
+		"speaker": "鐵匠布倫"
+	}
+}

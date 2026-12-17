@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="NpcDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/NpcDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"orphan_pim"
+display_name = "孤兒皮姆"
+region = &"catacomb"
+anchor = &"exit:outskirts"
+pos = Vector3(-6, 0, 24)
+facing = 3.1416
+model = &"KNIGHT"
+dialogue = {
+	"start": {
+		"text": "大哥哥！我把姐姐的髮帶掉進墓穴深處了……骨頭們圍著它，我不敢去。",
+		"choices": [
+			{"text": "我幫你拿回來。", "next": "accept"},
+			{"text": "自己想去。", "next": "refuse"}
+		]
+	},
+	"accept": {
+		"text": "真的嗎？！就在迷宮中間的石棺旁邊！你回來的話……我把姐姐留的硬幣都給你！",
+		"next": "thanks"
+	},
+	"refuse": {
+		"text": "……好，我再等等別人。這裡好黑，你可以不要走那麼快嗎。",
+		"next": "thanks"
+	},
+	"thanks": {
+		"text": "入口左邊第二個墓龕後面是我的家。我哪裡都不去。"
+	}
+}

@@ -8,7 +8,7 @@ LIMIT=180
 #   extends Node 的 *_test.gd（roar/hitstop/win/death/won_boundary/enrage/
 #   slam/econ/ft/heal/trail/wave）必須跑對應 *_probe.gd 啟動器，
 #   直接 --script 必噴 "doesn't inherit from SceneTree" FAIL（實測踩坑）
-TESTS="smoke_test save_test region_load_test audio_test bgm_loop_test ability_test whoosh_test boss_test summon_fx_test roar_probe hitstop_probe win_probe death_probe won_boundary_probe wave_probe trail_probe enrage_probe econ_probe ft_probe heal_probe slam_probe nav_reach_probe"
+TESTS="smoke_test save_test region_load_test npc_dialog_test audio_test bgm_loop_test ability_test whoosh_test boss_test summon_fx_test roar_probe hitstop_probe win_probe death_probe won_boundary_probe wave_probe trail_probe enrage_probe econ_probe ft_probe heal_probe slam_probe nav_reach_probe"
 pass=0
 fail=0
 failed=""

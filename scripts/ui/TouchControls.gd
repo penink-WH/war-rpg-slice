@@ -135,6 +135,9 @@ func _build_ui() -> void:
 	_make_button("attack", "斬擊", Vector2(rect.x - 214, rect.y - 230), 96)
 	_make_button("cast", "火球", Vector2(rect.x - 96, rect.y - 150), 84)
 	_make_button("dodge", "翻滾", Vector2(rect.x - 332, rect.y - 130), 76)
+	# 交談鍵（iter-36）：按 interact action → Main/InteractGate 開對話。
+	# 對話面板的選項/繼續在觸控端走「對話」鍵（同 interact 語意）
+	_make_button("interact", "交談", Vector2(rect.x - 214, rect.y - 340), 76)
 	_make_button("pause", "II", Vector2(rect.x - 90, 24), 56)
 
 
