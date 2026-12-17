@@ -1,11 +1,11 @@
 # RPG 規格達標清單（每輪更新，最後一欄寫證據）
 
-最後更新：iter-34（12-17 10:20）
+最後更新：iter-35（12-17 12:55）
 判斷標準：這是一款「能玩 30 分鐘以上的 RPG」，不是一間房打幾隻怪。
 
 | # | 項目 | 最低標 | 現況 | 證據（檔案／測試／截圖） |
 |---|---|---|---|---|
-| 1 | 可玩區域 | 4 區（競技場／城門外圍／地下墓穴／祭壇高地）互相連通 | 4 區定義＋連通圖＋程序化生成完成；WorldDirector 传送门待接進 Main | resources/regions/*.tres、scripts/world/{RegionDef,RegionBuilder,WorldDirector}.gd；tests/nav_reach_probe PASS |
+| 1 | 可玩區域 | 4 區（競技場／城門外圍／地下墓穴／祭壇高地）互相連通 | ✅ 達標：4 區＋传送門上線（Main 掛 WorldDirector），切區帳務＋讀檔落區收斂 | resources/regions/*.tres、scripts/world/*；nav_reach_probe＋region_load_test＋save_test＋won_boundary_probe PASS（22/22） |
 | 2 | 單區可行走面積 | ≥ 70m × 70m，總計 ≥ 20,000 m² | 3 程序化區 72×72（每區 5,184m²）＋競技場 361m² | RegionBuilder SIDE=72；nav_reach_probe 邊界框檢查 |
 | 3 | 高程層 | ≥ 3 層（地面／平台／地下）可走 | 骨架：highlands 三層台（0/0.8/1.6m）＋catacomb 中央石台；可走性未驗 | RegionBuilder _build_highlands/_build_catacomb |
 | 4 | 地標與可互動物件 | ≥ 60 | 89 props（競技場）＋每程序化區 ≥60（probe 檢查 prop_count） | smoke_test；nav_reach_probe |
@@ -21,7 +21,7 @@
 | 14 | 經濟 | 金幣、商人 ≥ 8 商品、藥水 | 0 | |
 | 15 | UI 畫面 | 主選單／載入／HUD／小地圖／任務／背包／技能／商店／對話／個人／暫停／結算／設定 | 5（主選單/HUD/暫停/結算/設定） | scenes/ui/ |
 | 16 | 小地圖 | 玩家／任務／NPC／傳送門／BOSS | 0 | |
-| 17 | 存檔 | 世界狀態 + 祭壇自動存檔 | 基本（區域狀態需進存檔） | save_test PASS |
+| 17 | 存檔 | 世界狀態 + 祭壇自動存檔 | ✅ 達標：region 欄位＋讀檔落區（非 arena 吞局契約）＋邊界局全圖帳同態 | save_test／region_load_test／won_boundary_probe PASS |
 | 18 | 多人區網 | 2 人可連、看得到彼此、同步血量 | 0 | |
 | 19 | 多人雲端 | 6 碼房間 + 設定文件 + 自動退回 | 0 | |
 | 20 | Android APK | build/android/WarRPGSlice.apk 可安裝、觸控可玩 | APK 可安裝；TouchControls 已掛（實機觸控待驗） | build/android/WarRPGSlice.apk 74.5MB、apksigner OK；scripts/ui/TouchControls.gd |

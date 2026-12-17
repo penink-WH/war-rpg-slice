@@ -383,3 +383,29 @@
 - 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **21/21 PASS**。
 - 注意：本輪 WorldDirector 尚未掛進 Main.tscn（SpawnSystem 依賴
   ../World 生成點，深度整合列 iter-35），骨架先行、測試先綠。
+
+## iter-35（2026-12-17）：多區帳務收斂——WorldDirector 正式上線＋讀檔契約定案
+- **Main.tscn 掛 WorldDirector**（RegionHost 容器統一命名 "World"）；SpawnSystem
+  追隨 Director current_id／區域根，無 Director 的舊測試局退回 ../World。
+- **全圖帳務模型定案**：正常局 total＝arena register（7）＋區外靜態額（13，
+  程序化三區 .tres 彙算）；聖物＝場上 relic 群組＋區外靜態額。區外怪死亡
+  經 MonsterDieState→take_offregion_kill（不進 alive）；進區＝帳面額轉場上帳
+  （_track_world 補 alive，不碰 total）。
+- **非 arena 讀檔落點局（吞局契約）**：SpawnSystem._process 頂端閘門——不生成
+  arena 怪，改灌帳：本區額（RegionBuilder 場上帳）＋存檔殲滅額＋區外未探明額；
+  順序「先灌帳再加 off_killed」（反了雙帳）。Main._finish_ready 以存檔 total
+  取大合併（探明額只增不減）。region_load_test 契約 total=20/alive=4/slain=2。
+- **世代章（殭屍帳防呆）**：GameManager._register_epoch，stamp_monster 在
+  「進樹前／生成當下」蓋章；register／on_monster_died／take_offregion_kill(m)
+  只認本世代章＋slain_counted 去重。切區 bump_register_epoch 讓換場 free 的
+  exit 死亡帳全部過期（實測踩坑 alive=16／total=20 雙帳）。
+- **邊界局（存檔瞬間已全圖通關）支援非 arena 落點**：_pending_load_relics≥門檻
+  時跳過生成與吞局，計數從存檔重建＋區外聖物帳認帳清零→check_victory_now
+  補判 WON＋掐倒數。Main._enter_tree 進樹段注入存檔 relics/total（回填收斂
+  可能早於 _ready 協程恢復，晚到扣抵拿 0 實測 left=9 吞勝利）。
+- **灌帳扣抵口徑**：區外聖物扣抵＝max(0, 存檔已收−arena 生成上限) cap 靜態額
+  （_skip_relics 是 arena skip，拿 3 扣 9 等於沒扣）。
+- **測試**：新增 tests/region_load_test.gd（第 22 項）；win/won_boundary 區外帳
+  清理範式（殲滅額逐筆 take_offregion_kill＋relics 帳手補＋check_victory_now）；
+  boss/save/wave 的 total 期望從 .tres 現算不寫死。
+- 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **22/22 PASS**。
