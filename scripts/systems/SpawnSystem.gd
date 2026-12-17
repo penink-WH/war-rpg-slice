@@ -883,16 +883,21 @@ func _tick_backlog() -> void:
 		return
 	if field > 0 and _backlog_guard < wave_refill_frames:
 		return
-	var h: Node = _backlog.pop_front()
-	if h == null or not is_instance_valid(h):
+	# ★ 巡拍 run36/37 踩雷：切區時容器隨舊區 free（或 mon 已被 reparent 走），
+	# 佇列殘留死條目。run36 是 `h.get_child(0)` 對已釋放容器取子噴錯；run37
+	# 修了那行還在 886 噴——真兇是 typed `var h: Node = _backlog.pop_front()`：
+	# 對已釋放的 typed 元素「指派」本身就 invalid。先裸取、驗活才落地並出列，
+	# 死條目直接丟掉繼續下一條
+	var hv: Variant = _backlog[0]
+	if hv == null or not (hv is Node) or not is_instance_valid(hv):
+		_backlog.pop_front()
 		return
-	# ★ 巡拍 run36 踩雷：切區時容器隨舊區 free，但 mon 早被 reparent 走——
-	# 佇列殘留這種「容器已死」的條目，下面 h.get_child(0) 對已釋放物件
-	# 取子節點噴「assign invalid previously freed instance」。先抓 mon
-	# 再一起驗活
+	var h := hv as Node
 	var mon := h.get_child(0) if h.get_child_count() > 0 else null
 	if mon == null or not is_instance_valid(mon):
+		_backlog.pop_front()
 		return
+	_backlog.pop_front()
 	_backlog_guard = 0
 	if mon is Node3D:
 		# 解凍＝交還場景：先改 INHERIT 再摘出容器（順序不能反！

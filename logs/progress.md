@@ -548,6 +548,14 @@
   (-0, 6.5, -10.5)→(0, 1.6, 1.5)：run34 的 (-2,3,-9) 被松樹擋半張臉。
 - 巡拍 run35：9/9 張 mean 70–132 全 OK；store/screenshots/ 歸檔 9 張
   1080p PNG、site/img/ 重製 9 張 960px JPG（舊 run27 版作廢）。
+- **hud-quests 糊圖修復（run38）**：官网截圖區實測 hud-quests 是一張虚空糊圖
+  ——該步排在對話/交付之後，場景已不在 arena，機位釘在虚空。修法同
+  skill-cooldown 步教訓：先 `switch_to_start(&"arena")`、等 60 幀拼場、
+  再釘機截圖。run38 重拍後該張 mean 86、畫面為競技場＋任務追蹤 HUD。
+- **SpawnSystem._tick_backlog 死佇列修復**：巡拍切區時 wave-queue 容器隨舊區
+  free，`_backlog` 殘留死條目。run36 錯在對已釋放容器 `get_child(0)`；修了
+  還在——真兇是 typed `var h: Node = _backlog.pop_front()`：對已釋放元素
+  「指派」本身即 invalid。定稿：裸取 `Variant`、驗活才落地，死條目出列丟棄。
 - 官網 v0.2.0：僅 macOS（APK/觸控依 18:40 指示已移除）、戰利品特色卡、
   已知問題更新、多人區連結 docs/MULTIPLAYER_SETUP.md（新建：誠實聲明
   「v0.2.0 零多人程式碼」＋ENet/High-level API 設計規格與改動點清單）。
@@ -592,3 +600,19 @@
   真 Main＋真面板：裝備/換裝/卸下→玩家攻擊防禦反推、按鈕路徑、比較差值
   字串、丟棄契約、開閉暫停態）；run_tests.sh **27/27 PASS**。
 - 下一輪（iter-41）：#11 技能 3→8（冰霜新星/衝刺斬/盾牆/連鎖閃電/回復）。
+
+## iter-39 收尾二（12-17 晚）— run38 巡拍定稿＋v0.2.0 交付收口
+- **hud-quests 糊圖修復**：官網截圖區實測該張是虚空糊圖——步驟排在對話/交付
+  之後、場景已不在 arena，機位釘在虚空。修法同 skill-cooldown 教訓：先
+  `switch_to_start(&"arena")`、等 60 幀拼場、再釘機截圖。
+- **SpawnSystem._tick_backlog 死佇列修復**：巡拍切區時 wave-queue 容器隨舊區
+  free，`_backlog` 殘留死條目。run36 錯在對已釋放容器 `get_child(0)`；修了
+  還在——真兇是 typed `var h: Node = _backlog.pop_front()`：對已釋放元素
+  「指派」本身即 invalid。定稿：裸取 `Variant`、驗活才落地並出列，死條目
+  直接丟棄。run38 巡拍 0 SCRIPT ERROR（本檔修復前每輪 2 條）。
+- run38 巡拍 9/9 張 mean 70–122 全 OK（boss raw 17.8 → scale 3.94 →
+  mean 70.0）；store/screenshots/ 與 site/img/ 以 run38 版重製。
+- 交付：GH Release v0.2.0 改 macOS only（標題／說明、不掛 APK）、zip/dmg
+  連結 200；官網 cf-pages 部署 200，brow 實測首頁／截圖區／世界與任務／
+  下載／已知問題渲染正確、無 Android/觸控殘留。
+- 驗證：--quit-after 300 全專案 0 error；run_tests.sh 27/27 PASS。
