@@ -99,9 +99,11 @@ func _build_ground() -> void:
 	fcol.position = Vector3(0, -0.25, 0)
 	floor_body.add_child(fcol)
 	terrain_root.add_child(floor_body)
-	# 無形圍牆防止走出世界（純碰撞、不佔視覺）
+	# 無形圍牆防止走出世界（純碰撞、不佔視覺）。南側留 3m 門口接城外傳送門。
 	for i in range(-9, 10, 2):
 		for side in [-WORLD_HALF, WORLD_HALF]:
+			if side > 0.0 and absf(float(i)) <= 1.0:
+				continue  # 南門缺口
 			_add_invisible_wall(Vector3(i, 1, side), 2.0, 0.4)
 			_add_invisible_wall(Vector3(side, 1, i), 0.4, 2.0)
 
@@ -217,3 +219,7 @@ func _scatter_props() -> void:
 		light.omni_range = 4.0
 		light.shadow_enabled = false
 		props_root.add_child(light)
+	# 南側世界圍牆門口（WorldDirector 在此放城外传送门）：门柱＋火炬地标
+	for s in [-1.0, 1.0]:
+		_add_model(props_root, PILLAR, Vector3(s * 2.0, 0, WORLD_HALF - 0.3), 0.0, KS * 2.4)
+		_add_model(props_root, PROPS + "torch_lit.glb", Vector3(s * 1.4, 0, WORLD_HALF - 0.6), 0.0, 1.6)

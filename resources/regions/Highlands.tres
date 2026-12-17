@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RegionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/RegionDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"highlands"
+display_name = "祭壇高地"
+spawn_point = Vector3(0, 0.1, 30)
+neighbor_ids = Array[StringName]([&"outskirts", &"catacomb"])
+portal_positions = Array[Vector3]([Vector3(9999, 0, 9999), Vector3(9999, 0, 9999)])
+built = false
+scene_path = ""

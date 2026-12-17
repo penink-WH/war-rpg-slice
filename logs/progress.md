@@ -349,3 +349,37 @@
 - 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh 20/20 PASS；
   匯出後再跑一次全綠；APK 重匯出 OK。無 godot/adb 殘留。
 - 注意：site/img 被 Godot import 波及產生 .import → .gitignore 排除。
+
+## iter-34（12-17 10:20 世界骨架：4 區＋連通圖＋可達性測試）
+- **RegionDef.gd＋resources/regions/*.tres**（資料驅動鐵律）：4 區定義
+  （arena built=true 指 World.tscn；outskirts/catacomb/highlands
+  built=false 走程序化），相鄰圖＋每區側門口位置。
+  踩雷：.tres 寫不出 Vector3.INF／INF（Parse Error）→ 用 Vector3(9999,…)
+  哨兵值，WorldDirector 以 absf(x)>9000 判「本區無這側的門」。
+- **RegionBuilder.gd**（程序化三區，全實素材拼裝，72×72m/區）：
+  - outskirts：土磚原尺寸鋪地＋中央石磚集市＋四面城牆留 3 城門（接
+    arena/catacomb/highlands）＋廢墟屋舍（斷牆＋山牆屋頂）＋柵欄街道＋
+    商隊殘骸＋營地＋樹岩自然帶＋广场火炬。
+  - catacomb：磁磚地＋九宮格迷宮牆（隨機門洞）＋石棺（碰撞）＋火盆＋
+    中央石台（高程）＋南門回城外/東門(z=30 同房間)通高地。
+  - highlands：三層階梯台（0/0.8/1.6m 碰撞盒＋樓梯模型）＋巨像柱陣＋
+    中央祭壇＋四火盆＋西門(z=30)接墓穴、南門回城外。
+  - 踩雷：Godot 不支援 `for (a,b) in [(..),(..)]` 元組解構→索引取值；
+    `[A,B,C][randi()%3]` 型別推斷失敗→標註 `: String`。
+- **WorldDirector.gd**：讀 regions/*.tres→分區載入（統一節點名 "World"）；
+  每相鄰區在門口放傳送門（wall_doorway 拱門實模型＋Area3D trigger＋
+  藍色信標光）；玩家觸發→ColorRect 淡出→換區→落點 spawn_point 內縮 3m
+  →淡入。DirAccess.get_files() 在 --script 模式抓不到新目錄資源→
+  list_dir_begin 迴圈。
+- **WorldBuilder（arena）**：南側無形圍牆留 3m 門口＋門柱火炬地標，
+  南門 (0,0,8.4) 由 Arena.tres 定義為往 outskirts 的传送门。
+- **tests/nav_reach_probe.gd**（第 21 項測試）：影子導演模式（不動
+  Main 場景結構）驗 4 區定義齊全、相鄰圖雙向對稱無死鏈、逐區實生成
+  （set_script 後 duck 設 mode，--script 模式 class_name 不在命名空間
+  的舊坑）、spawn/exits 在 ±36 界內、prop_count≥60、出生點→每門口
+  raycast 不被牆擋（實測抓到 catacomb 東門穿隔牆→改 z=30 同房間開門）、
+  _spawn_portal 離線實跑產生 trigger Area。區間切換用 free() 不用
+  queue_free()（同幀重建髒節點舊坑）。
+- 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **21/21 PASS**。
+- 注意：本輪 WorldDirector 尚未掛進 Main.tscn（SpawnSystem 依賴
+  ../World 生成點，深度整合列 iter-35），骨架先行、測試先綠。

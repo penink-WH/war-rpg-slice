@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RegionDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/RegionDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"arena"
+display_name = "聖淵競技場"
+spawn_point = Vector3(0, 0.1, -6)
+neighbor_ids = Array[StringName]([&"outskirts"])
+portal_positions = Array[Vector3]([Vector3(0, 0, 8.4)])
+built = true
+scene_path = "res://scenes/world/World.tscn"
