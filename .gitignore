@@ -9,6 +9,9 @@ build/
 shots/
 logs/shots-*/
 
+# site/img 是 store/ 的複本（純資產資料夾，不讓 Godot import 產生 .import）
+site/img/*.import
+
 # 除錯臨時檔
 tests/dbg*
 

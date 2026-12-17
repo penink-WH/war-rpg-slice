@@ -319,3 +319,33 @@
   踩雷：新 pages.dev 網域本機 DNS（192.168.1.1）NXDOMAIN，
   `dscacheutil -flushcache` 後恢復。
 - README_BUILD.md 補交付物章節；寫 logs/FINAL_REPORT.md。
+
+## iter-33（12-17 10:00 第二階段開工：Android APK 打通＋觸控層）
+- 第二階段啟動（NEXT_PROMPT_20261217.md）：定位=真正 RPG，22 項達標表
+  建於 logs/RPG_SPEC_CHECKLIST.md。version 0.1.0→0.2.0。
+- **APK 打通**（需求 §5 最高優先）：
+  - export_presets.cfg 加 preset.1 "Android"（arm64-v8a、minSdk 24、
+    package tw.itworks.warrpg、exclude tests/*）。
+  - 踩雷 1：`Invalid Java/Android SDK path in Editor Settings` → 路徑要寫進
+    editor_settings-4.8.tres 的 **既有** key（android_sdk_path，不是 android_sdk；
+    重複 key 會被 Godot 忽略，必須原位改值）。
+  - 踩雷 2：Godot 4.8 要 build-tools/36.1.0＋platforms/android-36 →
+    sdkmanager 補裝成功。
+  - 踩雷 3：`ETC2/ASTC texture compression is required` →
+    project.godot rendering.textures/vram_compression/import_etc2_astc=true，
+    重 --import 後匯出成功。
+  - 產出 build/android/WarRPGSlice.apk 74.5MB；aapt2 badging OK
+    （versionName 0.2.0、minSdk 24/target 36）、apksigner verify OK（debug 簽章）。
+    adb 無裝置（OnePlus Pad 3 未連），不实測。
+- **TouchControls**（scripts/ui/TouchControls.gd，掛 Main.tscn CanvasLayer）：
+  - 平台閘 OS.has_feature("mobile")；桌面/headless 恆 false →
+    .tscn visible=false + _ready 直接 return，20 項測試零干擾。
+  - 摇桿：注入 move_* 四 action（Input.action_press + 挂 InputEventJoypadMotion
+    軸事件取即時值，不改 PlayerController 一行）。
+  - 按鈕：attack/cast/dodge/pause → Input.action_press/release 走既有
+    is_action_pressed 管线。
+  - 視角：空白區拖曳 → InputEventMouseMotion.relative push_input 給玩家
+    （只認 MOUSE_MODE_CAPTURED，選單自動無效）。
+- 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh 20/20 PASS；
+  匯出後再跑一次全綠；APK 重匯出 OK。無 godot/adb 殘留。
+- 注意：site/img 被 Godot import 波及產生 .import → .gitignore 排除。

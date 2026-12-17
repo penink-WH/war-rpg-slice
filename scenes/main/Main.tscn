@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/main/Main.gd" id="9"]
 [ext_resource type="PackedScene" path="res://scenes/ui/PauseMenu.tscn" id="10"]
 [ext_resource type="PackedScene" path="res://scenes/characters/monsters/BoneWarlord.tscn" id="11"]
+[ext_resource type="Script" path="res://scripts/ui/TouchControls.gd" id="12"]
 
 [node name="Main" type="Node"]
 script = ExtResource("9")
@@ -39,3 +40,7 @@ boss_scene = ExtResource("11")
 [node name="HUD" parent="." instance=ExtResource("8")]
 
 [node name="PauseMenu" parent="HUD" instance=ExtResource("10")]
+
+[node name="TouchControls" type="CanvasLayer" parent="."]
+visible = false
+script = ExtResource("12")
