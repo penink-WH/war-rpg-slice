@@ -129,7 +129,7 @@ footer a{color:var(--sand)}
     <div class="feat"><h3>七個任務</h3><p>主線「城門的警報 → 爐火的代價 → 聖戰的終局」與四條支線，HUD 任務追蹤、接取／交付與存檔往返。</p></div>
     <div class="feat"><h3>七位 NPC 與對話</h3><p>鐵匠、商人、衛兵、村長、學者、孤兒、隱士——打字機對白與選項分支，從對話中接任務、聽世界。</p></div>
     <div class="feat"><h3>戰鬥與翻滾</h3><p>左鍵斬擊、E 火球、空白鍵無敵翻滾（耗魔）；骷髏戰士、骷髏法師與骷髏王 BOSS（衝鋒、怒吼、召喚、狂暴）。</p></div>
-    <div class="feat"><h3>鍵鼠與觸控</h3><p>macOS 鍵鼠操作；Android 版內建虛擬搖桿與動作按鈕，手機直接玩。</p></div>
+    <div class="feat"><h3>鍵鼠操作</h3><p>macOS 鍵鼠操作：WASD 相機相對移動、滑鼠轉視角，一開即玩。</p></div>
     <div class="feat"><h3>存檔與設定</h3><p>存檔／讀檔（含所在區域與任務進度）、音量與靈敏度設定、勝負結算畫面。</p></div>
   </div>
 </section>
@@ -154,7 +154,7 @@ footer a{color:var(--sand)}
   <h3 class="sub">操作方式（macOS 鍵鼠）</h3>
   <table class="keys">
     <tr><th>按鍵</th><th>動作</th></tr>
-    <tr><td>W A S D</td><td>移動</td></tr>
+    <tr><td>W A S D</td><td>移動（相對相機）</td></tr>
     <tr><td>Shift</td><td>奔跑</td></tr>
     <tr><td>滑鼠移動</td><td>轉動視角</td></tr>
     <tr><td>滑鼠左鍵</td><td>斬擊（近戰）</td></tr>
@@ -162,6 +162,7 @@ footer a{color:var(--sand)}
     <tr><td>空白鍵</td><td>翻滾閃避（短暫無敵，消耗魔力）</td></tr>
     <tr><td>F</td><td>互動／對話（靠近 NPC 或可互動設施）</td></tr>
     <tr><td>Esc</td><td>暫停選單／設定</td></tr>
+    <tr><td>R</td><td>結算畫面後重新開始</td></tr>
   </table>
 
   <h3 class="sub">勝負條件</h3>
@@ -217,21 +218,19 @@ footer a{color:var(--sand)}
 <section id="download">
   <h2>下載</h2>
   <div class="dl">
-    <p>垂直切片 <strong>v0.2.0</strong>｜免費｜macOS（Apple Silicon／Intel）＋ Android</p>
+    <p>垂直切片 <strong>v0.2.0</strong>｜免費｜macOS（Apple Silicon／Intel）</p>
     <div class="row">
       <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPGSlice.dmg">macOS DMG<span class="size">WarRPGSlice.dmg · 約 101 MB</span></a>
       <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPG.zip">macOS ZIP<span class="size">WarRPG.zip · 約 94 MB</span></a>
-      <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPGSlice.apk">Android APK<span class="size">WarRPGSlice.apk · 約 73 MB · Android 7.0＋</span></a>
           </div>
     <p class="note"><strong>macOS：</strong>需 macOS 11 以上。本機建置未公證，首次開啟請對 App 按右鍵 →「開啟」→「仍要開啟」；或終端機執行 <code>xattr -dr com.apple.quarantine /Applications/WarRPG.app</code>。</p>
-    <p class="note"><strong>Android：</strong>側載 APK（開發用 debug 簽名）。內建虛擬搖桿與按鈕：左下搖桿移動、右下斬擊／火球／翻滾／交談。觸控體驗以實機為準。</p>
     <p class="note"><strong>所有版本（GitHub Releases）：</strong><a href="https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.2.0" style="color:var(--gold)">v0.2.0 版本頁</a></p>
   </div>
 
   <h3 class="sub">已知問題</h3>
   <ul class="plain">
     <li>v0.2.0 尚未包含：裝備與背包、金幣商店、等級成長、第 4 個以上技能、更多敵人種類與第二名 BOSS、小地圖、多人連線（開發中）。</li>
-    <li>macOS 版未做公證，需以右鍵「開啟」啟動。Android 版為 debug 簽名，僅供測試。</li>
+    <li>macOS 版未做公證，需以右鍵「開啟」啟動。</li>
     <li>部分程序化區域的遮蔽物與地形細節仍在打磨；效能與畫面以垂直切片為準。</li>
   </ul>
 
