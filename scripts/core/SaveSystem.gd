@@ -35,6 +35,8 @@ static func save_game(player: Node, gm: Node, region_id: String = "") -> bool:
 		"npcs_unlocked": _npcs_unlocked(),
 		# iter-39：背包／金幣（缺欄＝舊檔，讀端維持開局態）
 		"inventory": _gear_snapshot(),
+		# iter-41：等級／經驗／技能點（缺欄＝舊檔，讀端維持開局態）
+		"progress": _progress_snapshot(),
 	}
 	if player != null and is_instance_valid(player):
 		data["player_hp"] = player.hp
@@ -76,6 +78,15 @@ static func _gear_snapshot() -> Dictionary:
 	return inv.call("snapshot")
 
 
+## iter-41：ProgressSystem 快照（同慣例；缺系統＝不寫帳）
+static func _progress_snapshot() -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	var ps := tree.root.get_node_or_null("ProgressSystem") if tree != null else null
+	if ps == null:
+		return {}
+	return ps.call("snapshot")
+
+
 static func load_game() -> Variant:
 	if not has_save():
 		return null
@@ -109,6 +120,23 @@ static func apply_to_game(data: Variant, player: Node, gm: Node) -> void:
 		player.restore_vitals(float(data.get("player_hp", 100.0)), float(data.get("player_mana", 50.0)))
 
 
+## iter-41：等級／經驗／技能點账本回填（缺欄＝舊檔維持開局態）。
+## ★ 必須先於 apply_quest_state：quest 補發的 quest_completed 會觸發
+##   ProgressSystem.add_xp → level_changed，掛線的新玩家若在「尚未回填」
+##   的账本上套用會把等級沖掉（實測讀檔局 max_hp 回到無等級基準）。
+static func apply_progress_state(data: Variant) -> void:
+	if data == null:
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return
+	var psys := tree.root.get_node_or_null("ProgressSystem")
+	if psys != null:
+		var pv: Variant = data.get("progress", {})
+		if pv is Dictionary and not (pv as Dictionary).is_empty():
+			psys.call("restore", pv)
+
+
 ## iter-37：任務階段＋NPC 解鎖回填（缺欄＝舊檔，維持開局態）。
 ## QuestSystem/NpcRegistry 是 autoload——--script 模式不在命名空間，
 ## 一律經樹取（SaveSystem 是靜態工具類，借 SceneTree.root）。
@@ -135,3 +163,10 @@ static func apply_quest_state(data: Variant) -> void:
 		var nv: Variant = data.get("npcs_unlocked", [])
 		if nv is Array:
 			ns.call("apply_unlocked", nv)
+	# iter-41：等級／經驗回填（缺欄＝舊檔維持開局態）。必須在任何玩家
+	# _enter_hook 之前（同 QuestSystem 回填時機契約）。
+	var psys := tree.root.get_node_or_null("ProgressSystem")
+	if psys != null:
+		var pv: Variant = data.get("progress", {})
+		if pv is Dictionary and not (pv as Dictionary).is_empty():
+			psys.call("restore", pv)

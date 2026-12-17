@@ -46,6 +46,13 @@ func _ready() -> void:
 		if data == null:
 			load_pending = false
 		else:
+			# iter-41：等級账本回填要「先於任務回填」。★ 殭屍線實測踩坑：
+			# QuestSystem.restore_all 會補發 quest_completed，掛在該訊號上的
+			# ProgressSystem 隨手 add_xp 又 emit level_changed——此刻新玩家
+			# _enter_hook 已把 apply_level_bonuses 接上（add_child 同步段早於
+			# 本協程），套用的是「還沒回填」的 level=1，把剛記的乾淨等級基準
+			# 整個沖掉。先灌 progress 再放任務事件，殭屍觸發就是冪等值
+			SaveSystem.apply_progress_state(data)
 			# iter-37：任務階段＋NPC 解鎖回填，必須在任何區重建（佈點）
 			# 之前——WorldDirector._place_npcs 要查 NpcRegistry
 			SaveSystem.apply_quest_state(data)
@@ -102,6 +109,15 @@ func _ready() -> void:
 		spawn_system.set_skip_counts(killed_v, relics_v)
 		player.restore_vitals(
 			float(data.get("player_hp", 120.0)), float(data.get("player_mana", 80.0)))
+		# iter-41 讀檔 Hp 回填：restore_vitals 的鉗制上限來自玩家 _enter_hook
+		# 當下的 stats.max_hp——讀檔局此刻可能還是無等級基準（升級補的
+		# 上限要等下一幀 gear 重連 apply_to 才補回），會把存檔 Hp 無聲削掉。
+		# 下一幀重播一次：此刻上限已由装备/等級兩條線定案。
+		var ph := float(data.get("player_hp", 120.0))
+		var pm := float(data.get("player_mana", 80.0))
+		await get_tree().process_frame
+		if is_instance_valid(player):
+			player.restore_vitals(ph, pm)
 		# 等 SpawnSystem 回填完成旗標（生成＋計數安定）後再接線收尾
 		_finish_ready(boundary, total_v, killed_v, relics_v, load_pending)
 		return

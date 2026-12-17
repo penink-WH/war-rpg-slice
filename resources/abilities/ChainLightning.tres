@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/Ability.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"chain_lightning"
+display_name = "连锁闪电"
+attack_type = &"chain"
+damage = 26.0
+mana_cost = 25.0
+cooldown = 7.0
+range_m = 14.0
+hit_delay = 0.4
+hit_window = 0.0
+anim_name = &"Throw"
+aoe_radius = 8.0
+chain_jumps = 2
+chain_decay = 0.7

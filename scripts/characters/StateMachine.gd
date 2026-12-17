@@ -37,6 +37,9 @@ func _transition(to_name: StringName, event: Variant = null) -> void:
 	if current != null:
 		current.exit()
 	current = to_state
+	# ★ 原實作慣例＝先 exit 再 enter：舊狀態 exit 會清共享資料（pending_ability），
+	# 發生在新狀態 enter「之後」的場合讀得到；但為絕後患，狀態一律在 enter
+	# 快照所需資料（見 PlayerCastState._ab），不依賴 transition 時序。
 	current.enter(event)
 	state_changed.emit(from_name, to_name)
 

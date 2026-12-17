@@ -22,3 +22,12 @@ func _initialize() -> void:
 	probe.set_script(ts)
 	probe.name = "WonBoundProbe"
 	root.add_child(probe)
+	# iter-41：引擎初始換場不再自動發生（實測：工作樹新增 autoload
+	# ProgressSystem 後，--script 局的 current_scene 恆為 null、Main 從不
+	# 進場，phase 0 干等 4000 幀）。改由 probe 在 _initialize 顯式建 Main
+	# 並 set_current_scene——這仍是「probe 不做 change_scene」契約：
+	# 不經換場佇列、不與任何 pending 換場疊（save_test L31 同範式）。
+	# 實測 PASS（引擎自動換場回來的 run 也照 PASS，雙態相容）
+	var main: Node = load("res://scenes/main/Main.tscn").instantiate()
+	root.add_child(main)
+	set_current_scene(main)

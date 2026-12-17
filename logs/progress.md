@@ -639,3 +639,31 @@
   城門建築＋英雄＋四行任務追蹤同框。run42 10/10 mean 66–91（本輪選單
   背景相位偏暗但全部 ≥30 OK）、0 SCRIPT ERROR。
 - store/screenshots/ 與 site/img/（10 張）以 run42 重製。
+
+## iter-41（12-18）— #11 技能 3→8 ＋ #13 等級/經驗/技能點
+- **#11 八招式**：新增 5 張 .tres（DashSlash 位移 5m／FrostNova AOE r6＋減速
+  0.55×3s／ChainLightning 彈跳 2＋衰減 0.7／ShieldWall 護盾 40／FieldHeal 群補 45），
+  attack_type 分流：dash→PlayerDashState（enter 即結算）、nova/chain→CastState、
+  buff/heal→PlayerBuffState（hit_delay 後結算）。技能傷害統一
+  CombatSystem.deal_skill_damage()（乘 attack_damage_mult）；減速經
+  Hurtbox.apply_status → MonsterAI.speed_scale()；護盾吸收在 PlayerController.
+  take_damage 單點。Player.tscn abilities=8、input ability_3..7（鍵 1–5）。
+- **#13 成長**：ProgressSystem autoload＋GrowthDef/Growth.tres（Lv1–10 曲線、
+  每級 HP+12/MP+8/攻擊+8%、每點 5%/+10/+6）。殲滅＋交付增量入帳；SaveSystem
+  新增 progress 欄（套用順序鐵律：apply_progress_state 必**先於**
+  apply_quest_state——quest 補發事件會在未回填账本上觸發套用）。HUD 顯示
+  Lv/EXP/技能點，花點走 autoload 守門。
+- ★ 核心修復：`PlayerController._enter_hook` 開頭 `stats.duplicate(true)`——
+  Player.tscn 的 stats 是 .tres 全域快取同一實例，跨局沿用髒值（第二局從
+  136 起算）。副本讓「基準＝現值」推論對本實例永遠成立，刪掉 gear/level
+  兩條線的髒守門。ProgressSystem.restore 補發 level_changed/spent_changed
+  （讀檔局玩家 _enter_hook 自套讀到的是回填前 level=1）。
+- ★ won_boundary_probe 修復：工作樹新增 autoload 後引擎初始換場不再自動發生
+  （實測 --script 局 current_scene 恆 null、phase 0 干等 4000 幀）。probe 改為
+  _initialize 顯式 instantiate Main＋set_current_scene（save_test 同範式，
+  不進換場佇列），雙態相容。
+- progress_test 補強：_initialize 用 file_exists 輪詢確認刪檔落地＋髒檔覆寫
+  兜底（上一測試進程殘留 save1.json 讓開局 level≠1 直接紅）。
+- 清理：ScreenshotMode [rs-inv-diag] print、tmp_slam_dbg_test.gd 刪除。
+- 驗證：--check-only 0 錯；**run_tests.sh 29/29 全 PASS**（skill_test、
+  progress_test 新列入）。

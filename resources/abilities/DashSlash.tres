@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/Ability.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"dash_slash"
+display_name = "疾影斩"
+attack_type = &"dash"
+damage = 22.0
+mana_cost = 15.0
+cooldown = 5.0
+range_m = 2.2
+hit_delay = 0.16
+hit_window = 0.3
+anim_name = &"1H_Melee_Attack_Chop"
+damage_mult = 1.5
+dash_distance = 5.0

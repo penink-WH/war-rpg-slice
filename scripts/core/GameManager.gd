@@ -294,7 +294,10 @@ func _monster_kind(m: Node) -> String:
 		return ""
 	if bool(m.get("is_boss")):
 		return "boss"
-	var sf := String(m.get("scene_file"))
+	# Null Variant 在 --script 模式沒有 String 建構式（實測：get 缺欄位回
+	# null → String(null) 直接噴錯），改 str()（null → "<null>"，下方 _
+	# 分支照樣回 ""）
+	var sf := str(m.get("scene_file"))
 	match sf.get_file().get_basename():
 		"SkeletonWarrior":
 			return "warrior"

@@ -680,7 +680,19 @@ func _start_region_sweep() -> void:
 	print("[rs] region sweep armed, shots_dir=", _dir)
 
 
+func _ready() -> void:
+	# ★ 匯出 build 實測：_enter_tree 的 set_process(false) 會在節點進 READY
+	# 時被引擎依「腳本有 _process」重新打開 → 無截圖參數的一般啟動照樣跑整條
+	# 截圖鏈（灰色虛空＋黑剪影人物，約 9 秒後自動關掉）。READY 再關一次。
+	if _dir == "" and not _region_shot:
+		set_process(false)
+
+
 func _process(_delta: float) -> void:
+	# ★ 硬閘（同上）：一般啟動（無 --shots-dir／--region-shots）絕不進截圖鏈。
+	if _dir == "" and not _region_shot:
+		set_process(false)
+		return
 	# ★ headless --script 測試模式下本 autoload 預設不該干預：它會把遊戲換到
 	# 主選單再截圖，與測試腳本自己的場景控制互搶（實測 save_test 被切去
 	# 選單+協程鏈崩死）。只有帶 --shots-dir 的截圖模式才啟動；另外用
@@ -2150,6 +2162,13 @@ func _rs_snap_pump() -> void:
 		if sc != null:
 			sc.add_child(_rs_fill)
 	_rs_fog_off()
+	# ★ run54 diag 定位：步 4 的 _fix_rs_inv_panel 只跑 15 幀，存檔在 pump
+	# 再 3 幀後——那幾幀排版若被洗（_refresh 重建子樹觸發），圖就又歪。
+	# 存檔佇列期間每幀都釘，存檔幀一定是釘好的
+	if _rs_snap_pending == "inventory.png" and _rs_inv_probe != null \
+			and is_instance_valid(_rs_inv_probe):
+		_fix_rs_inv_panel(_rs_inv_probe.get("_panel"),
+			get_viewport().get_visible_rect().size)
 	if _rs_snap_after > 0:
 		return
 	# 每 30 幀健康報（含被視窗尺寸卡住的現場狀態）——實測踩雷：pump
@@ -2332,6 +2351,11 @@ func _rs_inventory() -> void:
 			_rs_step += 1
 			_rs_step_stage = 0
 			return
+		# ★ run45-54 七輪踩雷最終根因（diag 實測 pos=(230,133) 已是**正牌
+		# PauseMenu 面板**的正確置中）：真正入鏡的是 PauseMenu 那份正牌面板，
+		# HUD 掛的 RsInvPanel 從頭到尾被它蓋住——之前全部力气釘錯物件！
+		# 正解：關掉 PauseMenu 那份（visible=false），只留 HUD 版入鏡
+		panel.visible = false
 		# 選中未穿件 → 詳情＋比對（漲綠跌紅）顯示
 		panel.set("_selected", "blade_warlord")
 		panel.call("_refresh")
@@ -2412,14 +2436,23 @@ func _rs_inventory() -> void:
 ## 預設不錨定全屏，_panel 的 CENTER 錨就落在畫布左上 1/4。ready 時
 ## （掛入瞬間）把面板本身釘到視窗正中——inner Panel 用 CENTER 錨＋
 ## 手動 position，外層 Control 必須先有正確尺寸
-func _on_rs_inv_ready(dup: Node) -> void:
+func _on_rs_inv_ready(_dup: Node) -> void:
+	# ★ run54 diag 定根因：InventoryPanel 本身就是 Control，掛 CanvasLayer
+	# 時自身 size 停在 minimum；_build_ui 的 root（PRESET_FULL_RECT）是它的
+	# 子節點，跟隨父尺寸一起縮在左上。之前把 rect 釘錯對象（掃 dup 子節點
+	# = 釘 root，但 root 的父 dup 自己沒全 rect）。正解：ready 時把 dup
+	# （= self 的實參 dup，本函式在 ScreenshotMode 上跑，用參數）釘全 rect，
+	# root 的 FULL_RECT 錨自動吃滿
 	var vp_sz := get_viewport().get_visible_rect().size
-	var c := dup as Control
-	c.position = Vector2.ZERO
-	c.size = vp_sz
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 外層 root Control 釘全 rect
-	for kid in c.get_children():
+	var dup_c := _dup as Control
+	if dup_c == null:
+		return
+	dup_c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dup_c.position = Vector2.ZERO
+	dup_c.size = vp_sz
+	dup_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# root（FULL_RECT 錨）隨之全 rect
+	for kid in dup_c.get_children():
 		if kid is Control:
 			var r := kid as Control
 			r.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2427,13 +2460,8 @@ func _on_rs_inv_ready(dup: Node) -> void:
 			r.offset_top = 0.0
 			r.offset_right = 0.0
 			r.offset_bottom = 0.0
-			r.position = Vector2.ZERO
-			r.size = vp_sz
 			break
-	# ★ run52 定案：_ready 時 _build_ui 才剛建完節點，custom_minimum_size
-	# 還沒進 size、手工 position 又被排版洗回——ready 當幀怎麼釘都沒用，
-	# 內層 _panel 改每幀 _fix_rs_inv_panel（見步 4）。這裡只釘外層 root
-	pass
+	# 內層 _panel 改每幀 _fix_rs_inv_panel（見步 4）
 
 
 ## ★ run49-53 五輪踩雷定案：InventoryPanel 外層 root（掛 CanvasLayer 時
@@ -2446,6 +2474,7 @@ func _fix_rs_inv_panel(panel: Control, vp_sz: Vector2) -> void:
 	var sz := panel.custom_minimum_size
 	if sz.x < 100.0:
 		sz = panel.size
+	panel.set_anchors_preset(Control.PRESET_CENTER, false)
 	panel.set_anchor(SIDE_LEFT, 0.5)
 	panel.set_anchor(SIDE_TOP, 0.5)
 	panel.set_anchor(SIDE_RIGHT, 0.5)

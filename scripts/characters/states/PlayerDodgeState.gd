@@ -12,9 +12,12 @@ func enter(event: Variant = null) -> void:
 	var p := char as PlayerController
 	var dir := p.input_dir
 	if dir.length_squared() < 0.01:
-		var back := -Vector3(p.global_transform.basis.z)
-		dir = Vector3(back.x, 0, back.z)
-	dir = Vector3(dir.x, 0, dir.z).normalized()
+		var fwd := -Vector3(p.global_transform.basis.z)
+		dir = Vector3(fwd.x, 0, fwd.z)
+	dir = Vector3(dir.x, 0, dir.z)
+	if dir.length_squared() < 0.001:
+		dir = Vector3(0, 0, -1)
+	dir = dir.normalized()
 	_impulse = dir * (DIST / _duration)
 	p.face_direction(dir, 0.1, 30.0)
 	if p.hurtbox != null:

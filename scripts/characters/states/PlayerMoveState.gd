@@ -22,8 +22,9 @@ func update(delta: float) -> void:
 		var speed := p.stats.move_speed
 		if Input.is_key_pressed(KEY_SHIFT):
 			speed = p.stats.run_speed
-		p.velocity.x = dir.x * speed
-		p.velocity.z = dir.z * speed
+		# iter-41：減速狀態（與怪物同規；目前玩家無減速來源，邏輯先備）
+		p.velocity.x = dir.x * speed * p.speed_scale()
+		p.velocity.z = dir.z * speed * p.speed_scale()
 		p.face_direction(dir, delta, 14.0)
 		var moving_run := Input.is_key_pressed(KEY_SHIFT)
 		if moving_run != _was_moving or _anim_state() != (&"Run" if moving_run else &"Move"):

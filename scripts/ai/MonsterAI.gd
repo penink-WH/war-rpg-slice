@@ -17,10 +17,35 @@ var target: Node3D = null
 var _sweeps: Array = []
 var _cast_pending := false
 
+## iter-41 減速狀態（冰霜新星）：剩餘秒數＋速度倍率（0.55＝減速 45%）。
+## 數值來自 .tres（FrostNova.tres slow_pct/slow_duration），代碼只存狀態。
+var _slow_left := 0.0
+var _slow_mult := 1.0
+
+
+## 給 AI 狀態類讀的移速倍率（無減速恆 1.0）。
+func speed_scale() -> float:
+	return _slow_mult if _slow_left > 0.0 else 1.0
+
 
 func _enter_hook() -> void:
 	# faction 由 .tscn 設為 monster，不在運行期改（Godot 4.8 群組扭曲 bug）
 	pass
+
+
+func _ready() -> void:
+	super()
+	# iter-41：接自己的受擊盒狀態訊號（nova 減速）。hurtbox 由 CharacterBase
+	# _ready 認領，此處必已存在。只加不減：實例隨死亡一併 free。
+	if hurtbox != null:
+		hurtbox.status_applied.connect(_on_status_applied)
+
+
+func _on_status_applied(kind: StringName, value: float, duration: float, _src: Node) -> void:
+	if kind == &"slow":
+		# 疊加刷新取最強：已有減速時留較狠的倍率、時長取較長的剩餘
+		_slow_mult = minf(_slow_mult if _slow_left > 0.0 else 1.0, value)
+		_slow_left = maxf(_slow_left, duration)
 
 
 func find_target() -> Node3D:
@@ -86,6 +111,12 @@ var _proj_target: Node3D = null
 
 
 func _physics_process(delta: float) -> void:
+	# iter-41 減速倒數（冰霜新星）：到時恢复全速。放在最前、Die 閘門之前——
+	# 冰冻的怪躺著也要解凍（不然死後重生的殤屍狀態殘留）。
+	if _slow_left > 0.0:
+		_slow_left -= delta
+		if _slow_left <= 0.0:
+			_slow_mult = 1.0
 	# Die 狀態（結算/重生等待）不跑 AI：MonsterAI 每幀按決策重設 velocity，
 	# 父級 state 歸零壓不住（實測死亡後仍滑步）。velocity 歸零由
 	# CharacterBase._physics_process 的 Die 閘門統一處理。

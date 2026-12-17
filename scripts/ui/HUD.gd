@@ -9,6 +9,11 @@ extends Control
 @onready var slash_cd: Label = %SlashCd
 @onready var fire_cd: Label = %FireCd
 @onready var dodge_cd: Label = %DodgeCd
+@onready var dash_cd: Label = %DashCd
+@onready var nova_cd: Label = %NovaCd
+@onready var chain_cd: Label = %ChainCd
+@onready var shield_cd: Label = %ShieldCd
+@onready var heal_cd: Label = %HealCd
 @onready var result_panel: Panel = %ResultPanel
 @onready var result_label: Label = %ResultLabel
 @onready var new_record_label: Label = %NewRecordLabel
@@ -91,9 +96,26 @@ func _process(_delta: float) -> void:
 				_player = c
 				break
 	if _player != null:
-		slash_cd.text = _cd_text(_player, &"slash", "左鍵 斬擊")
+		slash_cd.text = _cd_text(_player, &"slash", "左键 斩击")
 		fire_cd.text = _cd_text(_player, &"fireball", "E 火球")
-		dodge_cd.text = _cd_text(_player, &"dodge", "空白鍵 閃避")
+		dodge_cd.text = _cd_text(_player, &"dodge", "空格 闪避")
+		# iter-41：第 4–8 招冷卻列（数字键 2–6，對應 Player.tscn abilities 順序）
+		if dash_cd != null:
+			dash_cd.text = _cd_text(_player, &"dash_slash", "2 疾影斩")
+		if nova_cd != null:
+			nova_cd.text = _cd_text(_player, &"frost_nova", "3 冰霜新星")
+		if chain_cd != null:
+			chain_cd.text = _cd_text(_player, &"chain_lightning", "4 连锁闪电")
+		if shield_cd != null:
+			shield_cd.text = _cd_text(_player, &"shield_wall", "5 盾墙")
+		if heal_cd != null:
+			heal_cd.text = _cd_text(_player, &"field_heal", "6 圣光术")
+		# iter-41：第 4–8 招式冷卻（鍵位 1–5，PlayerController._cast_index）
+		dash_cd.text = _cd_text(_player, &"dash_slash", "1 疾影斩")
+		nova_cd.text = _cd_text(_player, &"frost_nova", "2 冰霜新星")
+		chain_cd.text = _cd_text(_player, &"chain_lightning", "3 连锁闪电")
+		shield_cd.text = _cd_text(_player, &"shield_wall", "4 盾墙")
+		heal_cd.text = _cd_text(_player, &"field_heal", "5 圣光术")
 	_update_boss_bar()
 	# 結算倒數提示（GameManager 結算倒數的視覺鏡像，換場以 GameManager 訊號為準）
 	if _menu_countdown >= 0.0 and result_panel.visible:
@@ -195,6 +217,15 @@ func _update_region_label() -> void:
 	var rid: StringName = wd.get("current_id")
 	var def: Resource = wd.call("def_of", rid)
 	region_label.text = String(def.display_name) if def != null else ""
+	# iter-41：區名後面接等級＋經驗（#13 HUD 可見）。ProgressSystem 是
+	# autoload——--script 模式不在命名空間，經樹取（本檔同規慣例）
+	var ps := get_tree().root.get_node_or_null("ProgressSystem")
+	if ps != null:
+		region_label.text += "　Lv%d　%s" % [
+			int(ps.get("level")), String(ps.call("xp_display"))]
+		var pts := int(ps.get("points"))
+		if pts > 0:
+			region_label.text += "　技能點 %d（7 攻擊 8 體力 9 精神）" % pts
 
 
 func _active_quests_text() -> String:

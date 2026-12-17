@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="GrowthDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/GrowthDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+max_level = 10
+xp_curve = Array[int]([100, 150, 220, 300, 400, 520, 660, 820, 1000])
+hp_per_level = 12.0
+mana_per_level = 8.0
+attack_mult_per_level = 0.08
+points_per_level = 1
+attack_mult_per_point = 0.05
+hp_per_point = 10.0
+mana_per_point = 6.0

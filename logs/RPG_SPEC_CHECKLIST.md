@@ -1,6 +1,6 @@
 # RPG 規格達標清單（每輪更新，最後一欄寫證據）
 
-最後更新：2026-12-17 22:00 —— 使用者加碼「要像原神那樣的開放世界 RPG，地圖要大、要精緻，不限時做完並測試」，新增 #26–#31 開放世界條目；目前達標 10／30。
+最後更新：2026-12-18 —— iter-41 完成 #11 技能 3→8 與 #13 等級/經驗/技能點；目前達標 12／30。
 判斷標準：這是一款「能玩 30 分鐘以上的開放世界 RPG（像《原神》的探索感）」，不是一間房打幾隻怪、也不是幾個小方形區塊拼起來。地圖要大（總可走面積 ≥ 250,000 m²）、各生態區要精緻可辨、有探索動機（錨點／寶箱／收集／世界王／任務）。
 **達標規則**：把該列「現況」欄最前面加上 `✅`，並在證據欄補上檔案／測試／截圖證據；`run_tests.sh` 必須全 PASS（新系統要新增測試）。
 
@@ -18,9 +18,9 @@
 | 8 | 任務 | ≥ 7（主線 3 + 支線 4）+ 日誌 + 追蹤 | ✅ 達標：7 任務（主線 guard_watch→blacksmith_culling→warlord_end 章＋支線 4），QuestSystem 生命週期＋前置放行，HUD 進行中任務追蹤，NPC 對話派工/交付，存檔往返 | resources/quests/*.tres×7、scripts/core/QuestSystem.gd；quest_test PASS |
 | 9 | 裝備 | ≥ 15 件、3 部位、稀有度、掉落表 | ✅ 達標（iter-39）：15 件 .tres（武器 6／護甲 4／飾品 5）、稀有度 3 級（普通/精良/稀有）、掉落表掛怪物 kind、防御減傷單點、金币随任务入账、存档 snapshot/restore 往返 | resources/items/*.tres×15、scripts/combat/ItemDef.gd、scripts/core/InventorySystem.gd（autoload）、tests/gear_test.gd **26/26 PASS** |
 | 10 | 背包 UI | 裝備／卸下／比較／丟棄 | ✅ 達標（iter-40）：Tab 全局開關＋暫停選單「背包」按鈕；左欄 3 部位已裝備、中欄持有清單、右欄詳情＋比較＋裝備/丟棄（二次確認）；對話中互斥不開；Esc/Tab 關閉且暫停歸屬正確 | scripts/ui/InventoryPanel.gd、scripts/ui/PauseMenu.gd、project.godot input `inventory`(Tab)、InventorySystem.discard()；tests/inv_ui_test.gd **27/27 PASS** |
-| 11 | 技能 | ≥ 8 主動（含 AOE／buff／位移各 1） | 3（Slash／Fireball／Dodge） | resources/abilities/*.tres |
+| 11 | 技能 | ≥ 8 主動（含 AOE／buff／位移各 1） | ✅ 達標（iter-41）：8 主動（Slash／Fireball／Dodge＋衝刺斬＝位移／冰霜新星＝AOE／連鎖閃電＝彈跳 AOE／盾牆＝buff／_field_heal 群補）；attack_type 分流 4 狀態（hit／projectile＋dash／cast＋nova／chain／buff／heal）、減速 status 經 Hurtbox→MonsterAI、護盾吸收單點、飄字＋殘影＋ring/line FX；按鍵 1–5＋觸控 | resources/abilities/*.tres×8、scripts/characters/states/PlayerDashState.gd、PlayerBuffState.gd、scripts/fx/FrostNovaFx.gd、LineFx.gd；tests/skill_test.gd **PASS (fails=0)**＋ability_test 8 招閉環 PASS |
 | 12 | 敵人種類 | ≥ 6 + 2 BOSS | 3（戰士/法師/骷髏王） | resources/monsters/*.tres、scenes/characters/monsters/ |
-| 13 | 成長 | 等級 1–10、EXP、屬性、技能點 | 0 | |
+| 13 | 成長 | 等級 1–10、EXP、屬性、技能點 | ✅ 達標（iter-41）：ProgressSystem autoload（殲滅＋交付增量入帳）、等級 1–10 曲線全在 Growth.tres、升級補 HP/MP/攻擊乘算＋技能點、花點三維（攻擊/體力/精神）、HUD 顯示 Lv/EXP/點數、存檔 progress 欄往返（含 spent 帳）| scripts/core/ProgressSystem.gd、scripts/world/GrowthDef.gd、resources/progress/Growth.tres；tests/progress_test.gd **PASS (fails=0)** |
 | 14 | 經濟 | 金幣、商人 ≥ 8 商品、藥水 | 0 | |
 | 15 | UI 畫面 | 主選單／載入／HUD／小地圖／任務／背包／技能／商店／對話／個人／暫停／結算／設定 | 5（主選單/HUD/暫停/結算/設定） | scenes/ui/ |
 | 16 | 小地圖 | 玩家／任務／NPC／傳送門／BOSS | 0 | |
@@ -48,5 +48,5 @@
 ## 本輪要做（agent 自己填下一個最小增量）
 
 - 先收尾未 commit 的改動（ScreenshotMode.gd 螢幕截圖修補、site/img 10 張）或回報狀態，然後照順序繼續未達標項目。
-- 下一輪（iter-41）：先做 #11 技能 3→8（冰霜新星 AOE／衝刺斬位移／盾牆 buff／連鎖閃電／回復），再依序 #12→#13→#14→#15→#16→#23→#24→#18/#19→#26→#27→#28→#29→#30→#31。
+- 下一輪（iter-42）：做 #12 敵人種類 3→6＋2 BOSS（新 .tres＋場景＋AI 差異化），再依序 #14→#15→#16→#23→#24→#18/#19→#26→#27→#28→#29→#30→#31。
 - 開放世界（#26 起）是**主目標**：地圖要大、要精緻，做完核心系統後全力擴世界（規模→探索→地圖→生態→內容→驗收）。

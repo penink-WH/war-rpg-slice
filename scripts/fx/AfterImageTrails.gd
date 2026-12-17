@@ -67,6 +67,18 @@ func _on_node_added(n: Node) -> void:
 
 
 func attach(player: Node3D) -> void:
+	# 玩家換認（含 --script 局補掛的第二次 attach）：殘影計時與殼全部
+	# 作廢——計時不歸零會讓新玩家進樹當幀生殼；不清殼的話，舊殼的
+	# 世界隨舊場景 free 後，is_instance_valid 仍真（強參考殭屍）、
+	# 但 global transform 髒，讀 position 刷 "!is_inside_tree"（實測）。
+	if player != _player:
+		_elapsed = 0.0
+		_enabled = false
+		for rec in _shells:
+			var sh := rec.node as Node
+			if is_instance_valid(sh):
+				sh.queue_free()
+		_shells.clear()
 	_player = player
 	_model_root = player.get_node_or_null("ModelRoot") as Node3D
 
@@ -94,6 +106,11 @@ func clear() -> void:
 
 
 func _process(_delta: float) -> void:
+	# ★ attach 是在 node_added 瞬間認領的——此刻玩家 ModelRoot 還沒進樹，
+	#   對它讀 global_position 會刷 "!is_inside_tree" 錯誤（--script 局
+	#   dash 段實測）。未進樹一律不生殼。
+	if _enabled and (_model_root == null or not _model_root.is_inside_tree()):
+		_enabled = false
 	var now := Time.get_ticks_usec()
 	if _enabled:
 		_elapsed += _delta_real(now)
@@ -139,6 +156,15 @@ func _tick_shells(now: int) -> void:
 
 
 func _spawn_shell(now: int) -> void:
+	# ★ 生殼第一道閘（--script 局實測）：is_instance_valid／is_inside_tree
+	#   在「父連子一併 free」的中間態都會過，但變換已髒——掃描/拷 pose/
+	#   讀 position 任何一個呼叫都刷 "!is_inside_tree"。所有對玩家子樹的
+	#   存取必須全在這道閘之後。
+	if _model_root == null or not is_instance_valid(_model_root) \
+			or not _model_root.is_inside_tree() \
+			or not _model_root.is_node_ready():
+		_enabled = false
+		return
 	# 玩家骨架 + 源 glb 路徑（殼用同一 PackedScene 實例化）
 	var src_skel: Skeleton3D = null
 	var glb_path := ""
@@ -191,6 +217,21 @@ func _spawn_shell(now: int) -> void:
 	if skel2 == null or skel2.get_bone_count() != src_skel.get_bone_count():
 		shell.free()
 		return
+	# ★ detach 時機（--script 局實測）：is_instance_valid／is_inside_tree
+	#   都過得了、讀 global_position 仍刷 "!is_inside_tree"——強參考在
+	#   「父連子一併 free」的中間態會通過布爾檢查但 transform 已髒。
+	#   這道閘必須在拷 pose 之前：src_skel 掛在 _model_root 底下同命，
+	#   髒態下對它的子節點做任何 pose 呼叫照樣刷錯（實測 3 刷都在這）。
+	if _model_root == null or not is_instance_valid(_model_root) \
+			or not _model_root.is_inside_tree() \
+			or not _model_root.is_node_ready():
+		_enabled = false
+		shell.free()
+		return
+	if src_skel == null or not is_instance_valid(src_skel):
+		_enabled = false
+		shell.free()
+		return
 	# 姿勢快照：逐骨拷貝當前 pose（殼自己的 AnimationPlayer 沒 play，不會蓋掉）。
 	# ★ 順序（AU 探針 4 排列實測，gl_compatibility）：拷 pose → 關骨架
 	# process → 釘世界變換 → add_child。骨架 process 關掉後不再自己重算
@@ -209,15 +250,16 @@ func _spawn_shell(now: int) -> void:
 	# 出現在路徑上即可；且殼掛頂層場景（probe 模式=Window，是 World 的
 	# 父節點），若沿玩家 global_transform 複製，World 的場景變換會被重複
 	# 施加一次，位置整個飛出視錐（正式路徑 gold=0 的根因）。
-	shell.global_position = _model_root.global_position
-	shell.scale = _model_root.global_transform.basis.get_scale()
-	_shells.append({ "node": shell, "mats": mats, "born": now })
-	# ★ 掛「玩家所在的頂層場景」而非 current_scene：測試模式手動 add_child
-	# 的場景不是 current_scene，掛錯世界殘影就不見（實測踩坑）
+	# ★ 先入樹再釘位置（--script 局實測）：殼未入樹時寫 global_position
+	#   （setter 會遞迴求 global_transform）直接刷 "!is_inside_tree"；
+	#   順序改成 add_child → 再釘，髒態讀取也發生在雙方都在樹內時。
 	var scene: Node = _player
 	while scene.get_parent() != null:
 		scene = scene.get_parent()
 	scene.add_child(shell)
+	shell.global_position = _model_root.global_position
+	shell.scale = _model_root.global_transform.basis.get_scale()
+	_shells.append({ "node": shell, "mats": mats, "born": now })
 	while _shells.size() > MAX_SHELLS:
 		var old: Dictionary = _shells.pop_front()
 		var nold := old.node as Node

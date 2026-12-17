@@ -1,6 +1,7 @@
 extends SceneTree
-## 三招式閉環驗證（headless）：玩家 abilities 應為 3 個（slash/fireball/dodge），
-## dodge 為資料驅動（resources/abilities/Dodge.tres）：try_cast 成功後扣魔、
+## 八招式閉環驗證（iter-41）：玩家 abilities 應為 8 個（slash/fireball/dodge/
+## dash_slash/frost_nova/chain_lightning/shield_wall/field_heal），dodge 為
+## 資料驅動（resources/abilities/Dodge.tres）：try_cast 成功後扣魔、
 ## 進冷卻、狀態機切到 Dodge；冷却中 can_use=false。
 
 var _frames := 0
@@ -35,8 +36,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var abs: Array = player.abilities
-	if abs.size() != 3:
-		print("ABILTEST FAIL: abilities=", abs.size(), " expect 3")
+	if abs.size() != 8:
+		print("ABILTEST FAIL: abilities=", abs.size(), " expect 8")
 		ok = false
 	# --script 模式无 class_name 全域：招式資料用 id 欄位辨認，不 cast AbilityData
 	var dodge: Variant = null
@@ -77,7 +78,7 @@ func _run() -> void:
 		print("ABILTEST FAIL: state after cast=", cur, " expect Dodge")
 		ok = false
 	print("ABILTEST ", "PASS" if ok else "FAIL",
-		" (abilities=3, mana ", mana_before, "->", player.mana,
+		" (abilities=8, mana ", mana_before, "->", player.mana,
 		", cd=", player.cooldowns.get(&"dodge", 0.0), ")")
 	if is_instance_valid(_main) and _main.has_method("_shutdown_bgm"):
 		_main.call("_shutdown_bgm")

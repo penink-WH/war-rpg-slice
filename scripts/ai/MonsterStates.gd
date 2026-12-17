@@ -252,8 +252,8 @@ func _boss_fight(m: MonsterAI, target: Node3D, delta: float) -> void:
 		if dist >= charge_range and _charge_timer <= 0.0:
 			_begin_charge(m, dir)
 			return
-		m.velocity.x = dir.x * m.stats.run_speed
-		m.velocity.z = dir.z * m.stats.run_speed
+		m.velocity.x = dir.x * m.stats.run_speed * m.speed_scale()
+		m.velocity.z = dir.z * m.stats.run_speed * m.speed_scale()
 		m.face_direction(dir, delta)
 		m.play_state(&"Run", true)
 	else:
@@ -502,8 +502,8 @@ func _patrol(m: MonsterAI, delta: float) -> void:
 		m.play_state(&"Idle", true)
 		return
 	var dir := to.normalized()
-	m.velocity.x = dir.x * m.stats.move_speed * 0.55
-	m.velocity.z = dir.z * m.stats.move_speed * 0.55
+	m.velocity.x = dir.x * m.stats.move_speed * 0.55 * m.speed_scale()
+	m.velocity.z = dir.z * m.stats.move_speed * 0.55 * m.speed_scale()
 	m.face_direction(dir, delta)
 	m.play_state(&"Move", true)
 
@@ -514,8 +514,8 @@ func _chase_melee(m: MonsterAI, target: Node3D, delta: float) -> void:
 	var dist := to.length()
 	if dist > attack_range:
 		var dir := to.normalized()
-		m.velocity.x = dir.x * m.stats.run_speed
-		m.velocity.z = dir.z * m.stats.run_speed
+		m.velocity.x = dir.x * m.stats.run_speed * m.speed_scale()
+		m.velocity.z = dir.z * m.stats.run_speed * m.speed_scale()
 		m.face_direction(dir, delta)
 		m.play_state(&"Run", true)
 	else:
@@ -538,14 +538,14 @@ func _kite_cast(m: MonsterAI, target: Node3D, delta: float) -> void:
 	var dist := to.length()
 	if dist > mage_keep_distance + 1.0:
 		var dir := to.normalized()
-		m.velocity.x = dir.x * m.stats.run_speed
-		m.velocity.z = dir.z * m.stats.run_speed
+		m.velocity.x = dir.x * m.stats.run_speed * m.speed_scale()
+		m.velocity.z = dir.z * m.stats.run_speed * m.speed_scale()
 		m.face_direction(dir, delta)
 		m.play_state(&"Run", true)
 	elif dist < mage_keep_distance - 1.0:
 		var away := (-to).normalized()
-		m.velocity.x = away.x * m.stats.move_speed
-		m.velocity.z = away.z * m.stats.move_speed
+		m.velocity.x = away.x * m.stats.move_speed * m.speed_scale()
+		m.velocity.z = away.z * m.stats.move_speed * m.speed_scale()
 		m.face_direction(to, delta, 8.0)
 		m.play_state(&"Move", true)
 	else:

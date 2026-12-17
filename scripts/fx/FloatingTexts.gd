@@ -31,7 +31,7 @@ const CRITICAL_SIZE_MULT := 1.35   # 致命一擊字放大（高潮感，演出�
 
 var _layer: CanvasLayer = null
 var _font: Font = null
-var _items: Array[Dictionary] = []  # {label, anchor: Node3D, age, stack, pos}
+var _items: Array[Dictionary] = []  # {label, anchor: int(-id), age, stack, pos}
 var _stacks := {}                   # 目標 instance_id → 目前堆疊高度(px)
 
 
@@ -54,7 +54,7 @@ func popup(target: Node3D, amount: float, from_player: bool, lethal: bool) -> vo
 	if lethal:
 		col = COLOR_CRITICAL
 		mult = CRITICAL_SIZE_MULT
-	_add_text(target, str(int(round(amount))), col, mult)
+	_add_text(target, str(int(round(amount))), col, mult, target.get_instance_id())
 
 
 ## 治療飄字（iter-27）：綠字＋前綴「＋」，與傷害共用軌道（釘錨／上飘／
@@ -65,7 +65,19 @@ func popup_heal(target: Node3D, amount: float) -> void:
 		return
 	if _items.size() >= MAX_ACTIVE:
 		_kill_at(0)
-	_add_text(target, "＋%d" % int(round(amount)), COLOR_HEAL, 1.0)
+	_add_text(target, "＋%d" % int(round(amount)), COLOR_HEAL, 1.0, target.get_instance_id())
+
+
+## 護盾吸收飄字（iter-41 盾牆）：金字＋前綴「盾」，與治療同軌道。
+const COLOR_SHIELD := Color(1.0, 0.82, 0.35, 1)  # 護盾吸收＝金（守護）
+
+
+func popup_shield(target: Node3D, amount: float) -> void:
+	if _layer == null or not is_instance_valid(target):
+		return
+	if _items.size() >= MAX_ACTIVE:
+		_kill_at(0)
+	_add_text(target, "盾 %d" % int(round(amount)), COLOR_SHIELD, 1.0, target.get_instance_id())
 
 
 ## 通用文字飄字（iter-39 掉落「获得：青銅短劍」）：治療綠、尺寸 1.0，
@@ -75,10 +87,11 @@ func popup_label(target: Node3D, text: String) -> void:
 		return
 	if _items.size() >= MAX_ACTIVE:
 		_kill_at(0)
-	_add_text(target, text, COLOR_HEAL, 1.0)
+	_add_text(target, text, COLOR_HEAL, 1.0, target.get_instance_id())
 
 
-func _add_text(target: Node3D, text: String, col: Color, size_mult: float) -> void:
+func _add_text(target: Node3D, text: String, col: Color, size_mult: float,
+		anchor_id: int) -> void:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_override("font", _font)
@@ -90,8 +103,11 @@ func _add_text(target: Node3D, text: String, col: Color, size_mult: float) -> vo
 	_layer.add_child(label)
 	var stack := float(_stacks.get(target.get_instance_id(), 0.0))
 	_stacks[target.get_instance_id()] = stack + STACK_PX
+	# ★ anchor 存 instance-id（int）而非物件引用：Dictionary 裡放已 free
+	#   的物件時，Godot 對該字典任何寫入（it["age"]=…）都拋
+	#   "assign invalid previously freed instance"（--script 局實測刷屏）
 	_items.append({
-		"label": label, "anchor": target, "age": 0.0, "stack": stack,
+		"label": label, "anchor": anchor_id, "age": 0.0, "stack": stack,
 	})
 
 
@@ -104,16 +120,18 @@ func _process(delta: float) -> void:
 	while i > 0:
 		i -= 1
 		var it: Dictionary = _items[i]
+		# anchor 是 instance-id（int，永不 dangling）；節點死了回 null
+		var anchor := instance_from_id(int(it["anchor"])) as Node3D
+		var label: Label = it["label"]
+		if anchor == null or not is_instance_valid(anchor) \
+				or label == null or not is_instance_valid(label):
+			_kill_at(i)  # 受擊者已移除：字跟著消失，不飄幽靈數字
+			continue
 		var age := float(it["age"]) + delta
 		if age >= LIFETIME:
 			_kill_at(i)
 			continue
 		it["age"] = age
-		var anchor: Node3D = it["anchor"]
-		var label: Label = it["label"]
-		if not is_instance_valid(anchor):
-			_kill_at(i)  # 受擊者已移除：字跟著消失，不飄幽靈數字
-			continue
 		var scr := _screen_of(anchor.global_position + Vector3(0.0, HEAD_Y, 0.0))
 		var t := age / LIFETIME
 		# 釘錨點＋上飘（t² 越衝越快）＋同目標堆疊
@@ -136,4 +154,6 @@ func _kill_at(i: int) -> void:
 		return
 	var it: Dictionary = _items[i]
 	_items.remove_at(i)
-	(it["label"] as Label).queue_free()
+	var label: Label = it["label"]
+	if label != null and is_instance_valid(label):
+		label.queue_free()
