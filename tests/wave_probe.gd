@@ -42,6 +42,27 @@ func _ss() -> Node:
 	return sc.get_node_or_null("SpawnSystem") if sc != null else null
 
 
+## 區外帳面額（iter-35 多區化）：程序化區 .tres 彙算，與 SpawnSystem 同來源
+func _calc_off_expect() -> int:
+	var n := 0
+	var d := DirAccess.open("res://resources/regions/")
+	if d == null:
+		return 0
+	d.list_dir_begin()
+	var f := d.get_next()
+	while f != "":
+		if f.ends_with(".tres"):
+			var rd = load("res://resources/regions/" + f)
+			if rd != null and String(rd.get("id")) != "arena":
+				var cv: Variant = rd.get("enemy_counts")
+				if typeof(cv) == TYPE_DICTIONARY:
+					for c in (cv as Dictionary).values():
+						n += int(c)
+		f = d.get_next()
+	d.list_dir_end()
+	return n
+
+
 func _fail(msg: String) -> void:
 	if not _ok:
 		return
@@ -155,8 +176,12 @@ func _process(_delta: float) -> bool:
 			# 輪詢放行（状态輪詢不用固定幀）：放行要等死亡怪完全移出群組
 			# （hp≤0 過濾）＋wave_refill_frames 冷卻，實際落地幀會漂移
 			if _mons_on_field() == 3:
-				if int(gm.get("monsters_total")) != 7:
-					_fail("放行後 total 變了=" + str(gm.get("monsters_total")))
+				# ★ iter-35 多區化：正常局 total 含區外帳（程序化區 13）。
+				# 區外殲滅帳由玩家（auto-battle）隨時在打，total 是「只增
+				# 不減」的帳——判據改「≥ 進場額 7＋區外帳面額」且與 phase 0
+				# 基數一致（放行本身不改 total）
+				if int(gm.get("monsters_total")) < 7 + _calc_off_expect():
+					_fail("放行後 total 縮了=" + str(gm.get("monsters_total")))
 				_log += "refill->3 "
 				_phase = 2
 				_frames = 0

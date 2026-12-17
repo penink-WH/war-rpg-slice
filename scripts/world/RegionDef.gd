@@ -20,3 +20,8 @@ extends Resource
 @export var built: bool = false
 ## built=true 時的場景路徑（如 res://scenes/world/World.tscn）
 @export var scene_path: String = ""
+## 常駐敵人佈防（iter-35）：key="warrior"/"mage"、value=數量。
+## arena 不吃此欄（SpawnSystem 直接生成）；程序化區由 RegionBuilder 落地
+@export var enemy_counts := {}
+## 本區聖物數（全圖收集目標分佈各區）。arena 由 SpawnSystem 生 relics 顆
+@export var relic_count := 0

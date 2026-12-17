@@ -218,7 +218,9 @@ func _show_result(won: bool) -> void:
 				(b as Button).add_theme_font_override("font", _fonts)
 	new_record_label.text = ""
 	if won:
-		var kills := maxi(0, GameManager.monsters_total - GameManager.monsters_alive)
+		# iter-35：擊殺數用全圖 slain 口徑（場上死亡＋區外），與 SaveSystem
+		# 同步；total−alive 在多區帳下會把未探明區外怪算成已殺
+		var kills := int(GameManager.call("_slain_total"))
 		_best_key = "best_%d_%d" % [GameManager.monsters_total, GameManager.RELICS_REQUIRED]
 		var best: int = int(ConfigStore.get_value(_best_key, 99999))
 		if kills < best:

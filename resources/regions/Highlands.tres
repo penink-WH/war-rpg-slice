@@ -11,3 +11,5 @@ neighbor_ids = Array[StringName]([&"outskirts", &"catacomb"])
 portal_positions = Array[Vector3]([Vector3(9999, 0, 9999), Vector3(9999, 0, 9999)])
 built = false
 scene_path = ""
+enemy_counts = { "warrior": 3, "mage": 2 }
+relic_count = 3

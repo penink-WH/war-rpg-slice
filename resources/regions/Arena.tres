@@ -11,3 +11,5 @@ neighbor_ids = Array[StringName]([&"outskirts"])
 portal_positions = Array[Vector3]([Vector3(0, 0, 8.4)])
 built = true
 scene_path = "res://scenes/world/World.tscn"
+enemy_counts = {}
+relic_count = 0

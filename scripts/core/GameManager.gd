@@ -19,9 +19,64 @@ enum AppState { BOOT, MENU, PLAYING, PAUSED, WON, LOST }
 var state: int = AppState.BOOT
 var monsters_alive := 0
 var monsters_total := 0
+## iter-35 殭屍帳防呆：每局 start_game 推進的世代號。怪生成時蓋章
+## （meta reg_epoch），register／on_monster_died 只認本世代——換場空檔
+## 送達的舊局 call_deferred 回呼直接忽略（實測 save_test 讀檔局 total 灌水）
+var _register_epoch := 0
+
+
+## 給新生成的怪蓋世代章（所有 register_monster 呼叫端在 register 前調用）。
+## 章值＝當前沿用（不另推世代）；只有 start_game 推世代。
+func stamp_monster(m: Node) -> void:
+	if m != null:
+		m.set_meta("reg_epoch", _register_epoch)
+		m.set_meta("slain_counted", false)
+
+
+## 呼叫端自律蓋章（iter-35）：未蓋章的物件（測試手動灌帳、外部生成器）
+## 一律認作「本世代」——章的預設值 -1 會被 epoch 閘誤擋（殭屍防呆誤傷
+## 正常帳）。所有自調 register/died 的路徑先經本閘。
+func ensure_monster_stamped(m: Node) -> void:
+	if m != null and not m.has_meta("reg_epoch"):
+		stamp_monster(m)
+
+
+## 世代號推進口（邊界讀檔局跳過 start_game 時由 Main 調用）
+func bump_register_epoch() -> void:
+	_register_epoch += 1
+
+
 var relics_collected := 0
 var _defeat_timer := 0.0
-const RELICS_REQUIRED := 3
+const RELICS_REQUIRED := 12  # 4 區 × 每區 3 顆（arena 3＋其他區 .tres relic_count 共 9）
+## iter-35 多區化：其他區域（非 arena）的聖物總數（開局由 SpawnSystem
+## 從 regions/*.tres 彙算灌入）。區外聖物是「靜態帳面額」：玩家未進區時
+## 不在場、無法收；收帳全圖＝relics_collected（本局實際收過，含區外進區
+## 後收的）＋尚未取得（群組清點 ＋ 區外未探明額）。
+var relics_offregion := 0
+
+
+## SpawnSystem 開局灌入區外靜態數額（見 SpawnSystem._grant_offregion_progress）。
+## 區外怪只進 total 不进 alive（alive 的語意是「場上壓力」，未進區的怪
+## 不構成壓力）。勝利判定因此用「total−alive ≥ 全圖總數」等價式：
+## 區外怪尚未殲滅時 total−alive 恆低於總數，殲滅後（on_monster_died
+## 把 alive 扣到負）恰好追齊——區外怪的死亡扣帳不需要進場 register。
+## 讀檔回填（_backfill_totals）只加 killed 數、不動 total，兩帳不互沖。
+func grant_offregion_totals(extra_monsters: int, extra_relics: int) -> void:
+	monsters_total += maxi(0, extra_monsters)
+	# ★ 同步扣 alive（iter-35 踩坑）：backfill 路徑先算 alive＝total−killed
+	# 再灌區外額，不扣的話多區讀檔局 alive 灌水（實測 13 expect 5）。
+	# 普通局呼叫時 alive 只含 arena 場上怪，扣 maxi(0,...) 後為 0？——不會：
+	# 呼叫點在 spawn_all 尾端，此時 register 全部到齊、alive>0，
+	# 只扣「新灌進 total 的區外額」對 alive 的影響＝0。為明確起見
+	# alive 不動的語意由「區外額不進 alive」保證：total 加 N、alive 不變。
+	relics_offregion = maxi(0, extra_relics)
+	# ★ 冪等：重灌（換場/讀檔新局的 grant）要同步重置區外細分帳——
+	# 靜態額是「全新一局的未探明額」，上一局的進場計數/殲滅計數不清零
+	# 會新舊疊帳（實測踩坑：讀檔局 alive=16＝殭屍怪扣穿負數再被灌帳抬回）
+	_offregion_relics_spawned = 0
+	_offregion_kills = 0
+	monster_count_changed.emit(monsters_alive, monsters_total)
 
 
 func _ready() -> void:
@@ -31,9 +86,20 @@ func _ready() -> void:
 
 func start_game() -> void:
 	state = AppState.PLAYING
+	# iter-35 換場清帳：清帳與 register 之間隔著「異步拼場等待」（WorldDirector
+	# 進區、地形拼完才生成），舊局殭屍怪（換場 free 觸發的 call_deferred 死亡
+	# 回呼、跨場景存活）會落在這個空檔，把 total 從新局起點灌水（實測
+	# save_test 讀檔局 register 從 11 起跳＝舊局 7 隻殭屍帳）。
+	# 防呆：殭屍帳一律由 _register_epoch 擋——每次 start_game 推進代號，
+	# register 只認本代號的怪（怪身上蓋章），舊局殘怪上報直接忽略。
+	_register_epoch += 1
 	monsters_alive = 0
 	monsters_total = 0
+	monsters_alive_died = 0
+	_offregion_kills = 0
+	_offregion_relics_spawned = 0
 	relics_collected = 0
+	relics_offregion = 0
 	_defeat_timer = 0.0
 
 
@@ -56,6 +122,9 @@ func clear_world_entities() -> void:
 	for r in get_tree().get_nodes_in_group("relic"):
 		if is_instance_valid(r):
 			r.queue_free()
+	# iter-35 多區化：區外聖物是「帳面額」（尚未生成進場），清場時不會經
+	# _collect 扣帳——計數器要跟著歸零，否则 _offregion_relics_left 永久殘留
+	_offregion_relics_spawned = 0
 
 
 ## 讀檔對帳：灌入累計擊殺/聖物數。relics_collected 必須回填——HUD 任務列
@@ -64,23 +133,136 @@ func clear_world_entities() -> void:
 ## ★ 呼叫時機（iter-16 踩坑收斂）：必須在 SpawnSystem.spawn_all() 回填
 ## 完成「之後」。spawn_all 的語意是「本局 register 從零累加＋存檔 killed
 ## ＝ 總數」；本函式用存檔 total 直接覆蓋為權威值，順序反了會被回填沖掉
+## iter-35 多區化開新局：start_game 之後把計數改成存檔值。
+## 名實分離：start_game 負責「清場＋歸零＋切 PLAYING」（所有 reset 副作用
+## 的單一來源），本函式只灌數字、不做勝負檢查——灌完時 relic 群組裡是
+## 新一局的 3 顆聖物、alive 是本局進場數，check_victory_now 此刻跑會拿到
+## 半截狀態。灌帳與勝負判定由 Main 在 spawn 回填完成後分段執行
+## （先 apply_loaded_progress、再 PLAYING、最後 check_victory_now）。
 func apply_loaded_progress(total: int, killed: int, relics: int) -> void:
 	monsters_total = maxi(0, total)
-	monsters_alive = maxi(0, monsters_total - maxi(0, killed))
+	# iter-35：邊界局的 total 是灌了區外額的全圖帳，存檔 killed 也是全圖
+	# slain。alive 的語意是「場上可殺的壓力」：邊界局場上 0 怪（殲滅後
+	# 的聖域，存檔瞬間 alive 本來就是 0）。★ 不是 killed 的函式（iter-35
+	# 踩坑 alive=3：把 killed 反灌成 alive 是無中生有——區外額從未進 alive，
+	# arena 額在邊界局全部已死，場上重建為 0 怪）
+	monsters_alive = 0
 	relics_collected = maxi(0, relics)
+	# 殲滅細分帳同步回填（勝利判據 slain vs total 與存檔瞬間同態）
+	var off_share: int = mini(_loaded_offregion_share(total), maxi(0, killed))
+	load_kill_split(maxi(0, killed - off_share), off_share)
 	monster_count_changed.emit(monsters_alive, monsters_total)
 
 
+## 從存檔 total 反推區外帳面額：存檔 total＝arena 基礎＋區外額。
+## 呼叫端（Main 邊界局）傳進來的 total 就是存檔值；區外額由 .tres 現算
+## （SpawnSystem.offregion_expect，與灌帳同源）。SpawnSystem 不在（純測試
+## 局）時回 0＝舊契約 total−killed。
+func _loaded_offregion_share(_total: int) -> int:
+	# Main 是場景根、SpawnSystem 是其直接子節點（tscn 結構）；--script
+	# 測試局手動 add_child 同構。找不到回 0＝舊契約 total−killed
+	var main := get_tree().current_scene
+	if main != null:
+		var ss := main.get_node_or_null("SpawnSystem")
+		if ss != null and ss.has_method("offregion_expect"):
+			return int(ss.call("offregion_expect"))
+	return 0
+
+
 func register_monster(m: Node) -> void:
+	# 殭屍帳防呆（iter-35）：怪在生成時蓋上「世代章」；只有本世代的怪記帳。
+	# 換場空檔（清帳→拼場完成）到達的舊局死亡/註冊回呼一律忽略。
+	# 未蓋章＝呼叫端自律補章，認作本世代（見 ensure_monster_stamped）。
+	ensure_monster_stamped(m)
+	if m != null:
+		var ep: Variant = m.get_meta("reg_epoch", -1)
+		if int(ep) != _register_epoch:
+			return
 	monsters_total += 1
 	monsters_alive += 1
 	monster_count_changed.emit(monsters_alive, monsters_total)
 
 
-func on_monster_died(_m: Node) -> void:
-	monsters_alive -= 1
+func on_monster_died(m: Node) -> void:
+	# 殭屍帳防呆（iter-35）：只認本世代章的怪（與 register_monster 同判據）。
+	# ★ 未蓋章＝預設本世代（呼叫端自律 ensure：殭屍怪的判斷靠「章值不符」，
+	# 新進場的怪必須有章才分得出新舊）
+	ensure_monster_stamped(m)
+	if m != null:
+		var ep: Variant = m.get_meta("reg_epoch", -1)
+		if int(ep) != _register_epoch:
+			return
+		if bool(m.get_meta("slain_counted", false)):
+			return
+		m.set_meta("slain_counted", true)
+	# ★ 去重（iter-35）：舊契約「alive 只減不負」由呼叫端自律；多區化後
+	# 殭屍重複上報會把 alive 扣負、slain 灌水。殭屍怪的 Die 狀態有自我
+	# 標記，重複上報機率低，但雙扣 bug 一旦觸發就是整局報廢——防呆加帳
+	# 本（只減有帳的：alive>0 才減，slain 恆累加）。
+	if monsters_alive > 0:
+		monsters_alive -= 1
+	monsters_alive_died += 1
 	monster_count_changed.emit(monsters_alive, monsters_total)
 	_check_victory()
+
+
+## iter-35 多區化殲滅計數：只累計「有帳的死亡」。
+## 場外 free（換場／切區清場、結算倒數拆場）不經過本函式——佇列容器
+## 注釋同款契約：free 不是死亡。die 通知一律經 on_monster_died。
+var monsters_alive_died := 0
+
+
+## 區外怪（RegionBuilder 佈防、未 register）的死亡接線：
+## 它們不在 total 的本局進場帳裡——total 由 grant_offregion_totals
+## 一次性含區外額，死亡時只加 slain、不動 alive（區外怪從頭就沒進 alive）。
+var _offregion_kills := 0
+
+
+## 讀檔回填殲滅細分帳（iter-35）：存檔 killed 是 slain 總額，拆回
+## arena（場上死亡）與區外兩本帳。呼叫端自行拆分（區外額 cap 在 killed 內）。
+func load_kill_split(arena_killed: int, offregion_killed: int) -> void:
+	monsters_alive_died = maxi(0, arena_killed)
+	_offregion_kills = maxi(0, offregion_killed)
+
+
+func take_offregion_kill(m: Node = null) -> void:
+	# ★ 世代章閘（iter-35 踩坑 save_test 讀檔局 alive=16）：切區/換場 free
+	# 觸發的舊局佈防怪死亡（MonsterDieState 依 meta ambush_region 走本函式，
+	# 原本不驗章）會跨場景送達，把新局 alive 扣穿。傳入怪體時驗章＋去重
+	# （RegionBuilder 生成時已蓋章）；不傳＝測試/帳務路徑直接認帳。
+	if m != null:
+		ensure_monster_stamped(m)
+		var ep: Variant = m.get_meta("reg_epoch", -1)
+		if int(ep) != _register_epoch:
+			return
+		if bool(m.get_meta("slain_counted", false)):
+			return
+		m.set_meta("slain_counted", true)
+	_offregion_kills += 1
+	_check_victory()
+
+
+## 區外聖物「進場」接線：區外額是尚未進場的帳面額，RegionBuilder 佈防生成
+## 時逐顆呼叫本函式移入場上（_offregion_relics_left 減、群組清點加）。
+## 之後被收走時群組清點自然減，兩本帳不互扣、不漏帳。
+## ★ 去重：同一顆只認一次（生成時掛 meta，見 RegionBuilder._spawn_ambush）
+var _offregion_relics_spawned := 0
+
+
+func note_offregion_relic_spawned(relic: Node) -> void:
+	if relic != null and bool(relic.get_meta("offregion_counted", false)):
+		return
+	if relic != null:
+		relic.set_meta("offregion_counted", true)
+	_offregion_relics_spawned += 1
+
+
+func _offregion_relics_left() -> int:
+	return maxi(0, relics_offregion - _offregion_relics_spawned)
+
+
+func _slain_total() -> int:
+	return monsters_alive_died + _offregion_kills
 
 
 func on_relic_collected(_item_name: String) -> void:
@@ -93,8 +275,17 @@ func on_relic_collected(_item_name: String) -> void:
 func _check_victory() -> void:
 	if state != AppState.PLAYING:
 		return
-	var relics_left := get_tree().get_nodes_in_group("relic").size()
-	if monsters_alive <= 0 and monsters_total > 0 and relics_left <= 0:
+	# iter-35 多區化殲滅判定：全圖已死＝場上死亡計數（monsters_alive_died，
+	# 只由 on_monster_died 累計）＋區外怪死亡（_offregion_kills，由
+	# RegionBuilder 佈防怪的死亡接線累計）。
+	# ★ 不再用 monsters_alive<=0：多區 total 含區外額，場上打完 alive 仍 >0，
+	#   舊判據在多區局永不成立。殭屍怪重複上報由 on_monster_died 去重。
+	var slain := _slain_total()
+	# 聖物：場上群組清點 ＋ 區外尚未生成進場的靜態額。
+	# 區外聖物被收＝已進場且離開群組，靜態額同時要扣掉（_take_offregion_relic）
+	var relics_left := get_tree().get_nodes_in_group("relic").size() \
+		+ _offregion_relics_left()
+	if slain >= monsters_total and monsters_total > 0 and relics_left <= 0:
 		# 經 GameManager 統一入口：設結算倒數後才發 game_won
 		on_player_won()
 

@@ -1,28 +1,31 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
-[ext_resource type="PackedScene" path="res://scenes/world/World.tscn" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/characters/Player.tscn" id="2"]
-[ext_resource type="Script" path="res://scripts/core/CameraRig.gd" id="3"]
-[ext_resource type="Script" path="res://scripts/systems/SpawnSystem.gd" id="4"]
-[ext_resource type="PackedScene" path="res://scenes/characters/monsters/SkeletonWarrior.tscn" id="5"]
-[ext_resource type="PackedScene" path="res://scenes/characters/monsters/SkeletonMage.tscn" id="6"]
-[ext_resource type="PackedScene" path="res://scenes/fx/Relic.tscn" id="7"]
-[ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="8"]
-[ext_resource type="Script" path="res://scripts/main/Main.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/main/Main.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/world/WorldDirector.gd" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/characters/Player.tscn" id="3"]
+[ext_resource type="Script" path="res://scripts/core/CameraRig.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/systems/SpawnSystem.gd" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/characters/monsters/SkeletonWarrior.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/characters/monsters/SkeletonMage.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://scenes/fx/Relic.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://scenes/ui/HUD.tscn" id="9"]
 [ext_resource type="PackedScene" path="res://scenes/ui/PauseMenu.tscn" id="10"]
 [ext_resource type="PackedScene" path="res://scenes/characters/monsters/BoneWarlord.tscn" id="11"]
 [ext_resource type="Script" path="res://scripts/ui/TouchControls.gd" id="12"]
 
 [node name="Main" type="Node"]
-script = ExtResource("9")
+script = ExtResource("1")
 
-[node name="World" parent="." instance=ExtResource("1")]
+[node name="WorldDirector" type="Node3D" parent="."]
+script = ExtResource("2")
 
-[node name="Player" parent="." instance=ExtResource("2")]
+[node name="RegionHost" type="Node3D" parent="WorldDirector"]
+
+[node name="Player" parent="." instance=ExtResource("3")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, -3.5)
 
 [node name="CamPivot" type="Node3D" parent="Player"]
-script = ExtResource("3")
+script = ExtResource("4")
 player_path = NodePath("..")
 
 [node name="Camera3D" type="Camera3D" parent="Player/CamPivot"]
@@ -31,13 +34,13 @@ current = true
 fov = 62.0
 
 [node name="SpawnSystem" type="Node3D" parent="."]
-script = ExtResource("4")
-warrior_scene = ExtResource("5")
-mage_scene = ExtResource("6")
-relic_scene = ExtResource("7")
+script = ExtResource("5")
+warrior_scene = ExtResource("6")
+mage_scene = ExtResource("7")
+relic_scene = ExtResource("8")
 boss_scene = ExtResource("11")
 
-[node name="HUD" parent="." instance=ExtResource("8")]
+[node name="HUD" parent="." instance=ExtResource("9")]
 
 [node name="PauseMenu" parent="HUD" instance=ExtResource("10")]
 

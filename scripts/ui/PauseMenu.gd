@@ -57,7 +57,13 @@ func _on_resume() -> void:
 
 func _on_save_and_quit() -> void:
 	var player := get_tree().get_first_node_in_group("player")
-	if SaveSystem.save_game(player, GameManager):
+	# iter-35：記錄目前區域（讀檔回到該區入口）。靜態函式內用絕對路徑取
+	# autoload 之外的場景節點；換場中的競態用 get_node_or_null 兜底
+	var region := ""
+	var dir := get_tree().current_scene.get_node_or_null("WorldDirector") if get_tree().current_scene != null else null
+	if dir != null:
+		region = String(dir.get("current_id"))
+	if SaveSystem.save_game(player, GameManager, region):
 		save_hint.text = "已存檔"
 	else:
 		save_hint.text = "存檔失敗"

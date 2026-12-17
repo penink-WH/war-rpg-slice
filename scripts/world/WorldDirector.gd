@@ -21,6 +21,10 @@ var _defs := {}                    # id -> RegionDef
 var _region_root: Node3D = null    # 目前區域容器（統一命名 "World"）
 var _switching := false
 var _fade: ColorRect = null
+## 敵人／聖物場景注入（iter-35 多區佈防）：Main 在載入後 call
+## set_enemy_scenes() 灌入；區域場景不反向引用角色場景（分層鐵律）
+var _enemy_scenes := {}            # "warrior"/"mage" -> PackedScene
+var _relic_scene: PackedScene = null
 
 @onready var host: Node3D = $RegionHost
 
@@ -52,8 +56,23 @@ func regions() -> Array:
 	return _defs.keys()
 
 
+## Main 注入敵人／聖物場景（在 change_scene 之後 call_deferred 呼叫，
+## 可能晚於首次 _enter——那时已進區的区不補注入，由下次進區生效；
+## arena 是 built 區不吃注入，無影響）
+func set_enemy_scenes(scenes: Dictionary, relic: PackedScene) -> void:
+	_enemy_scenes = scenes
+	_relic_scene = relic
+
+
 func def_of(id: StringName) -> Resource:
 	return _defs.get(id)
+
+
+## 本局決戰區（BOSS 鎮守區）。iter-35 契約：BOSS 只在 arena，
+## SpawnSystem 用本常數而非 current_id 判定（玩家讀檔落點會改 current_id，
+## 不影響 BOSS 歸屬）
+func boss_region() -> StringName:
+	return &"arena"
 
 
 ## 進區（非同步：等兩幀讓區域 _ready 拼場完成再放門）。
@@ -76,14 +95,31 @@ func _enter(id: StringName, free_old := true) -> void:
 		_region_root = rps.instantiate() as Node3D
 		_region_root.mode = id
 	_region_root.name = "World"
-	host.add_child(_region_root)
+	# ★ current_id 在進樹「之前」點火（iter-35）：区域 _ready 拼場期間
+	# SpawnSystem 逐幀追隨 _world，若等 add_child 後才設，拼場與生成排程
+	# 之間會有一幀 _world=null 空洞；且 switch_to_start 的同步段讀不到區 id。
 	current_id = id
+	host.add_child(_region_root)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if not is_inside_tree() or _region_root == null or not is_instance_valid(_region_root):
 		return
 	_place_portals(def)
+	_inject_ambush(def)
 	region_entered.emit(id)
+
+
+## 把 .tres 佈防設定＋注入的場景交給區域生成器（RegionBuilder 下一幀生成）。
+## built 區（arena）自己沒有佈防機制——arena 由 SpawnSystem 直接生成，跳過。
+func _inject_ambush(def: Resource) -> void:
+	if def.built:
+		return
+	if _region_root.has_method("apply_enemy_config"):
+		var counts_v: Variant = def.get("enemy_counts")
+		var counts: Dictionary = counts_v if typeof(counts_v) == TYPE_DICTIONARY else {}
+		var relics_v: Variant = def.get("relic_count")
+		var n_relics: int = int(relics_v) if relics_v != null else 0
+		_region_root.call("apply_enemy_config", counts, _enemy_scenes, n_relics, _relic_scene)
 
 
 func _place_portals(def: Resource) -> void:
@@ -103,6 +139,7 @@ func _place_portals(def: Resource) -> void:
 			p = exits[target]
 		if absf(p.x) > SENTINEL_X:
 			continue  # .tres 佔位值＝本區沒有這側的門
+		# 拱門朝向用區本地座標（exit_points/spawn 都是區內局部系）
 		_spawn_portal(target, p)
 
 
@@ -142,6 +179,16 @@ func _on_portal_enter(body: Node3D, target: StringName) -> void:
 		return
 	if not _defs.has(target):
 		return
+	# ★ 切區清帳（iter-35 實測踩坑 total=20 alive=16）：換區 free 舊區容器時，
+	# 場上怪的 Die 狀態 exit 回呼同幀送達死亡帳——舊局的 alive 扣帳、區外殲滅
+	# 帳全變成殭屍帳。切區前把「場上帳」清掉：alive 語意＝目前區壓力，進新區
+	# 由该区帳重建（區外怪走靜態帳，不受切區影響）
+	GameManager.monsters_alive = 0
+	GameManager.monsters_alive_died = 0
+	# ★ 推世代（iter-35 踩坑 save_test 讀檔局 alive=16）：上面清的只是
+	# 計數，free 舊區觸發的 exit 死亡帳在同幀之後仍會送達。推世代讓這些
+	# 帳全部過期——on_monster_died / take_offregion_kill 的章閘直接忽略
+	GameManager.bump_register_epoch()
 	switch_to(target)
 
 
@@ -156,20 +203,55 @@ func switch_to(target: StringName) -> void:
 	if not is_inside_tree():
 		return
 	await _enter(target)
-	var player := get_tree().get_first_node_in_group("player")
-	if player != null:
-		var entry := entry_point_for(target)
-		player.global_position = entry
-		if player is CharacterBody3D:
-			(player as CharacterBody3D).velocity = Vector3.ZERO
-		# 進入方向：朝區中心，避免面朝牆
-		var to_center := Vector3(-entry.x, 0, -entry.z)
-		if to_center.length_squared() > 0.01:
-			player.rotation.y = atan2(to_center.x, to_center.z)
+	_place_player_at_entry()
 	var tween2 := create_tween()
 	tween2.tween_property(_fade, "color:a", 0.0, 0.45)
 	await tween2.finished
 	_switching = false
+
+
+## 讀檔落區（iter-35）：Main 在 _ready 同步段呼叫，此時場景剛進樹、
+## _enter("arena") 的區域還未執行 _ready（_region_root 尚未進物理空間），
+## 直接同步換區、不淡入淡出（讀檔本來就是黑畫面进场）。
+## 玩家位置在後續幀由 _process 哨兵補放一次（見 _readland_pending）——
+## Main._ready 執行時玩家可能還沒完成 _ready，global_position 會被
+## CharacterBody3D 的物理同步覆蓋（實測慣例：位置要在進樹穩定後落地）。
+var _readland_pending: StringName = &""
+
+
+func switch_to_start(target: StringName) -> void:
+	if not _defs.has(target) or target == current_id:
+		return
+	_switching = true
+	await _enter(target)
+	_switching = false
+	_readland_pending = target
+
+
+func _process(_delta: float) -> void:
+	if _readland_pending == &"":
+		return
+	# 等玩家進樹且本節點仍在樹（換場作廢）後落位，一次完成
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or not is_inside_tree():
+		return
+	_readland_pending = &""
+	_place_player_at_entry()
+
+
+## 把玩家放到目前區域的入口落點（換區／讀檔共用）
+func _place_player_at_entry() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	var entry := entry_point_for(current_id)
+	player.global_position = entry
+	if player is CharacterBody3D:
+		(player as CharacterBody3D).velocity = Vector3.ZERO
+	# 進入方向：朝區中心，避免面朝牆
+	var to_center := Vector3(-entry.x, 0, -entry.z)
+	if to_center.length_squared() > 0.01:
+		player.rotation.y = atan2(to_center.x, to_center.z)
 
 
 ## 玩家進入 id 區的落點：spawn_point 朝區中心內縮 3m，

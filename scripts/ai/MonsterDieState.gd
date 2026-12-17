@@ -17,7 +17,15 @@ func enter(_event: Variant = null) -> void:
 	if not _notified:
 		_notified = true
 		char.died.emit()
-		GameManager.on_monster_died(char)
+		# iter-35 多區化：區域佈防怪（meta ambush_region）不 register、
+		# 其數量已一次性灌進 monsters_total（grant_offregion_totals），
+		# 死亡走區外殲滅帳，不動 alive（它從頭就沒進 alive）。
+		if char.has_meta("ambush_region"):
+			# ★ 傳入怪體驗章（iter-35）：換場 free 觸發的舊局佈防怪死亡
+			# 跨場景送達會扣穿新局 alive——章值過期直接忽略
+			GameManager.take_offregion_kill(char)
+		else:
+			GameManager.on_monster_died(char)
 		if char.is_boss:
 			# BOSS：怒吼取代一般死亡音效、播更久（體積大）＋聲波環＋鏡頭震動
 			Sfx.play_at(&"boss_roar", char.global_position, 0.0)

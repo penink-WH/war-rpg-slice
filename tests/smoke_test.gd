@@ -21,15 +21,19 @@ func _process(_delta: float) -> bool:
 	if _frames == 55 and not _done:
 		_done = true
 		var player := _main.get_node_or_null("Player")
-		var world := _main.get_node_or_null("World")
+		# iter-35：世界容器改由 WorldDirector 持有（RegionHost/World）。
+		# 兼容直掛 World 的舊場景結構
+		var world := _main.get_node_or_null("WorldDirector/RegionHost/World")
+		if world == null:
+			world = _main.get_node_or_null("World")
 		var terrain := world.get_node_or_null("Terrain") if world else null
 		var terrain_count := terrain.get_child_count() if terrain else 0
 		var props := world.get_node_or_null("Props") if world else null
 		var props_count := props.get_child_count() if props else 0
 		var monsters := get_nodes_in_group("hostile_monster").size()
 		var relics := 0
-		for n in _main.get_children():
-			if n.get_script() != null and str(n.get_script().resource_path).ends_with("RelicPickup.gd"):
+		for n in get_nodes_in_group("relic"):
+			if is_instance_valid(n):
 				relics += 1
 		print("SMOKE player=", player != null,
 			" terrain_tiles=", terrain_count,

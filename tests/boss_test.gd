@@ -9,9 +9,35 @@ extends SceneTree
 var _frames := 0
 var _main: Node = null
 var _phase := 0
+## 區外帳面額（iter-35 多區化）：程序化區 .tres 彙算，與 SpawnSystem 同來源
+var _off_expect := 0
+
+
+## 從 resources/regions/*.tres 現算非 arena 區的佈防總數
+func _calc_off_expect() -> int:
+	var n := 0
+	var d := DirAccess.open("res://resources/regions/")
+	if d == null:
+		return 0
+	d.list_dir_begin()
+	var f := d.get_next()
+	while f != "":
+		if f.ends_with(".tres"):
+			var rd = load("res://resources/regions/" + f)
+			if rd != null and String(rd.get("id")) != "arena":
+				var cv: Variant = rd.get("enemy_counts")
+				if typeof(cv) == TYPE_DICTIONARY:
+					for c in (cv as Dictionary).values():
+						n += int(c)
+		f = d.get_next()
+	d.list_dir_end()
+	return n
 
 
 func _initialize() -> void:
+	# ★ iter-35 多區化：Main.tscn 現含 WorldDirector，正常局灌區外帳
+	# （程序化區總額 13）——total 契約改從 .tres 現算（與 SpawnSystem 同來源）
+	_off_expect = _calc_off_expect()
 	var ps: PackedScene = load("res://scenes/main/Main.tscn")
 	if ps == null:
 		print("BOSSTEST FAIL: cannot load Main.tscn")
@@ -50,8 +76,8 @@ func _process(_delta: float) -> bool:
 		if mons != 5:
 			print("BOSSTEST FAIL: hostile_monster=", mons, " expect 5")
 			ok = false
-		if gm.monsters_total != 7:
-			print("BOSSTEST FAIL: monsters_total=", gm.monsters_total, " expect 7")
+		if gm.monsters_total != 7 + _off_expect:
+			print("BOSSTEST FAIL: monsters_total=", gm.monsters_total, " expect ", 7 + _off_expect)
 			ok = false
 		# 召喚：注入場景（正式路由 SpawnSystem 做，這裡補上）並直接觸發
 		var st: Node = b.get_node_or_null("StateMachine/Main")
@@ -73,8 +99,8 @@ func _process(_delta: float) -> bool:
 		if mons != 7:
 			print("BOSSTEST FAIL: after summon hostile_monster=", mons, " expect 7")
 			ok2 = false
-		if gm.monsters_total != 9:
-			print("BOSSTEST FAIL: after summon total=", gm.monsters_total, " expect 9")
+		if gm.monsters_total != 9 + _off_expect:
+			print("BOSSTEST FAIL: after summon total=", gm.monsters_total, " expect ", 9 + _off_expect)
 			ok2 = false
 		# 旋擊多發排程（大範圍 360 度）不崩潰；打一发 BOSS 也不崩
 		b.call("schedule_melee_sweep", 0.05, 20.0, 3.0, PI)

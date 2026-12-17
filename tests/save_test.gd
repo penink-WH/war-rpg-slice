@@ -83,6 +83,12 @@ func _process(_delta: float) -> bool:
 		# 殺的是場上的怪（BOSS 已在過濾時排除：phase 2 要 BOSS 仍存活在場上計數內）
 		for i in 2:
 			gm.on_monster_died(mons[i])
+			# ★ 模擬「死亡後屍體已清場」的真實態：殺掉不等於 free 掉，
+			# 屍體幾秒後才消失。測試直接 free 的話，Die 狀態 exit 回呼
+			# 落在拆場之後，變成新局殭屍帳（iter-35 踩坑）——摘群組＋
+			# queue_free 讓它在下一幀落地，與真實路徑同態
+			(mons[i] as Node).remove_from_group("hostile_monster")
+			(mons[i] as Node).queue_free()
 		var relic_list := get_nodes_in_group("relic").filter(
 			func(m): return _in_scene(m, _main))
 		if relic_list.is_empty():
@@ -139,19 +145,28 @@ func _process(_delta: float) -> bool:
 			func(m): return _in_scene(m, _main)).size()
 		var player := _main.get_node_or_null("Player")
 		var ok := true
+		# iter-35 多區契約：total＝arena 基礎（warriors4+mage2+BOSS1＝7）
+		# ＋區外未探明額。存檔 killed（本測試＝2）全數認帳為區外殲滅
+		# （cap 在區外靜態額內），帳面額扣掉殲滅額：
+		#   total = 7 ＋ (off_expect − min(killed, off_expect)) ＋ killed
+		#         = 7 ＋ off_expect ＝ 20（殲滅與帳面額一加一扣同額）
+		# alive 只算 arena 場上（區外額灌 total 不灌 alive）＝7−2＝5。
+		# 判據從 .tres 現算，不寫死（資料驅動鐵律同來源）
+		var off_expect := _offregion_expect(gm)
+		var total_expect := 7 + off_expect
 		print("SAVETEST monsters_alive=", monsters, " (expect 5)",
 			" relics=", relics, " (expect 2)",
 			" hp=", player.hp if player else -1, " (expect 55)",
-			" total=", gm.monsters_total, " (expect 7)")
+			" total=", gm.monsters_total, " (expect ", total_expect, ")")
 		if monsters != 5:
 			ok = false
 		if relics != 2:
 			ok = false
 		if player == null or absf(player.hp - 55.0) > 0.01:
 			ok = false
-		if gm.monsters_total != 7 or gm.monsters_alive != 5:
+		if gm.monsters_total != total_expect or gm.monsters_alive != 5:
 			ok = false
-			print("  alive=", gm.monsters_alive)
+			print("  alive=", gm.monsters_alive, " expect_alive=5")
 		print("SAVETEST ", "PASS" if ok else "FAIL")
 		# 退出前讓 Main 自己收尾 BGM（stop＋擰 stream＋移除節點），再把整棵樹
 		# 殘留的 stream 擰掉。headless 下 play() 過的 WAV 必然報 ObjectDB 洩漏
@@ -163,6 +178,28 @@ func _process(_delta: float) -> bool:
 		quit(0 if ok else 1)
 		return true
 	return false
+
+
+## 區外佈防總數：從 resources/regions/*.tres 現算（與 SpawnSystem 同來源，
+## 不寫死）。非 arena 區 enemy_counts 之和。
+func _offregion_expect(_gm: Node) -> int:
+	var n := 0
+	var d := DirAccess.open("res://resources/regions/")
+	if d == null:
+		return 0
+	d.list_dir_begin()
+	var f := d.get_next()
+	while f != "":
+		if f.ends_with(".tres"):
+			var rd = load("res://resources/regions/" + f)
+			if rd != null and String(rd.get("id")) != "arena":
+				var cv: Variant = rd.get("enemy_counts")
+				if typeof(cv) == TYPE_DICTIONARY:
+					for c in (cv as Dictionary).values():
+						n += int(c)
+		f = d.get_next()
+	d.list_dir_end()
+	return n
 
 
 ## SpawnSystem 佇列容器裡的怪數（iter-21 分批出場：佇列怪不在 hostile_monster

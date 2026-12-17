@@ -58,10 +58,23 @@ const SIDE := 72.0
 const HALF := SIDE / 2.0
 
 @export var mode: StringName = &"outskirts"
+## 本區常駐敵人佈防（iter-35 多區化）：id → 數量。
+## 慣例 id："warrior"／"mage"（由外部注入場景後實例化）。
+## 空＝本區無常駐敵。數值來源在 resources/regions/*.tres（資料驅動鐵律），
+## WorldDirector 進區後呼叫 apply_enemy_config() 灌入。
+@export var enemy_counts := {}
+## 本區聖物數（同上，WorldDirector 注入；0＝本區不放聖物）
+@export var relic_count := 0
+## 外部注入：敵人 id → 場景（WorldDirector 統一持有，区域不反向引用角色場景）
+var enemy_scenes := {}
+var relic_scene: PackedScene = null
 
 var exit_points := {}  # neighbor_id(StringName) -> Vector3 門口位置（本區座標）
 var spawn_at := Vector3(0, 0.1, 0)
 var prop_count := 0
+## 本區佈防已點火旗標（WorldDirector 注入配置後才生成，只生成一次）
+var _ambush_pending := false
+var _ambush_started := false
 
 @onready var terrain_root: Node3D = $Terrain
 @onready var props_root: Node3D = $Props
@@ -73,6 +86,104 @@ func get_exit_points() -> Dictionary:
 
 func get_spawn_point() -> Vector3:
 	return spawn_at
+
+
+## WorldDirector 進區後注入佈防配置（.tres 資料 → 場景引用）。
+## 注入後下一幀生成（_process 旗標）——注入當下 _ready 拼場可能未完成，
+## 且等一幀讓碰撞體進物理空間，怪才不會陷進地裡。
+func apply_enemy_config(counts: Dictionary, scenes: Dictionary, n_relics: int, r_scene: PackedScene) -> void:
+	enemy_counts = counts
+	enemy_scenes = scenes
+	relic_count = n_relics
+	relic_scene = r_scene
+	_ambush_pending = true
+
+
+## 可用的非出生點位置（離 spawn 至少 8m：玩家剛落地不被貼臉）
+func _ambush_spots() -> Array[Vector3]:
+	var spots: Array[Vector3] = []
+	for r in range(3):
+		for k in range(8):
+			var ang := TAU * k / 8.0 + r * 0.4
+			var d := 14.0 + r * 9.0
+			var p := Vector3(cos(ang) * d, 0.1, sin(ang) * d)
+			if absf(p.x) > HALF - 6.0 or absf(p.z) > HALF - 6.0:
+				continue
+			if p.distance_to(spawn_at) < 8.0:
+				continue
+			# 避開門口（WorldDirector 在 exit_points 放傳送門拱門，怪不要堵門）
+			var near_exit := false
+			for ex in exit_points.values():
+				if p.distance_to(ex as Vector3) < 5.0:
+					near_exit = true
+					break
+			if near_exit:
+				continue
+			spots.append(p)
+	return spots
+
+
+func _process(_delta: float) -> void:
+	if not _ambush_pending or _ambush_started:
+		return
+	_ambush_started = true
+	# ★ 等地形本體進樹再生成佈防（iter-35 踩坑）：注入比 builder._ready 早一幀，
+	# 若本幀就生成，怪的 _ready 會搶在 CharacterBase 的 _ready 之前——
+	# 群組/碰撞尚未初始化，清點與 AI 全亂
+	if get_child_count() < 3:
+		return
+	_spawn_ambush()
+
+
+## 常駐敵人生成：挂本區 props_root 下（切區連區域 free，零跨區殘留）。
+## 記帳契約（iter-35）：佈防怪「不逐隻 register」——數量由 SpawnSystem 開局
+## 一次性灌進 monsters_total（grant_offregion_totals），死亡走區外殲滅帳
+## （MonsterDieState 依 meta ambush_region 分流）。
+func _spawn_ambush() -> void:
+	var spots := _ambush_spots()
+	var idx := 0
+	for eid in enemy_counts.keys():
+		var ps: PackedScene = enemy_scenes.get(eid)
+		if ps == null:
+			continue
+		var n := int(enemy_counts[eid])
+		for k in range(n):
+			var m := ps.instantiate() as Node3D
+			if m == null:
+				continue
+			m.position = spots[idx % spots.size()] + Vector3(
+				randf_range(-1.2, 1.2), 0.0, randf_range(-1.2, 1.2))
+			# 標記「誰生成的」：MonsterDieState 死亡時走區外殲滅帳
+			# （區外怪的數量由 SpawnSystem 開局一次性灌進 monsters_total，
+			# 不做逐隻 register——register 讓 total 隨進區漂移，iter-35 踩坑）
+			m.set_meta("ambush_region", String(mode))
+			# ★ 世代章（iter-35 踩坑 alive=16）：蓋「生成時刻」的章——
+			# 本區怪在場但未 register，切區/換場 free 觸發的 exit 死亡帳
+			# 若無章或章不過期，會被新局誤認，alive 扣穿、slain 灌水。
+			# take_offregion_kill(char) 驗章：換代後章值過期自動忽略
+			GameManager.stamp_monster(m)
+			props_root.add_child(m)
+			idx += 1
+	# 區內聖物（全圖收集目標分佈各區）
+	if relic_scene != null and relic_count > 0:
+		for k in range(relic_count):
+			var r := relic_scene.instantiate()
+			if r == null:
+				continue
+			r.add_to_group("relic")
+			r.set_meta("ambush_region", String(mode))
+			# 區外聖物進場：從 GameManager 的區外靜態額移入場上帳（去重在 GM 內）
+			GameManager.note_offregion_relic_spawned(r)
+			var ang := TAU * k / maxf(1.0, float(relic_count)) + 0.7
+			var d := 12.0 + 6.0 * (k % 3)
+			var pos := Vector3(cos(ang) * d, 0.6, sin(ang) * d)
+			if absf(pos.x) > HALF - 5.0 or absf(pos.z) > HALF - 5.0:
+				pos = Vector3(cos(ang) * 10.0, 0.6, sin(ang) * 10.0)
+			if Vector2(pos.x, pos.z).distance_to(Vector2(spawn_at.x, spawn_at.z)) < 6.0:
+				pos = pos.normalized() * 10.0 + Vector3(0, 0.6 - pos.y, 0)
+				pos.y = 0.6
+			r.position = pos
+			props_root.add_child(r)
 
 
 func _ready() -> void:

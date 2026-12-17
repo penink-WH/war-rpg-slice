@@ -1020,7 +1020,9 @@ func _process(_delta: float) -> void:
 		if pl5 == null:
 			_dodge_shot = false
 			return
-		var wn5 := sc5.get_node_or_null("World")
+		var wn5 := sc5.get_node_or_null("WorldDirector/RegionHost/World")
+		if wn5 == null:
+			wn5 = sc5.get_node_or_null("World")
 		if wn5 != null:
 			for p in wn5.get_children():
 				if p is Node3D and String(p.name).to_lower().begins_with("tree"):
@@ -1172,7 +1174,9 @@ func _process(_delta: float) -> void:
 		# 遮擋物先處理：散景樹在 Props、環場遺跡樹在 World 直下（_build_outer_ruins
 		# 掛的是 ruins 樹 glb，實測截圖被小白樹擋住→只清 Props 不夠）。
 		# queue_free 會被同幀物理同步碰到，用 visible=false 安全
-		var wn := scs6.get_node_or_null("World")
+		var wn := scs6.get_node_or_null("WorldDirector/RegionHost/World")
+		if wn == null:
+			wn = scs6.get_node_or_null("World")
 		if wn != null:
 			for p in wn.get_children():
 				if p is Node3D and String(p.name).to_lower().begins_with("tree"):

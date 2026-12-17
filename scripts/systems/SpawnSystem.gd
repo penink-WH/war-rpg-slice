@@ -1,9 +1,25 @@
 extends Node3D
-## 生成系統：依配置在世界生成點生魔物、在場內放遺物（任務目標物）
+## 生成系統（iter-35 多區化）：本節點直接在 arena 生成本局內容
+## （warriors+mages 隻怪＋relics 顆聖物＋BOSS 鎮守北門）。
+## 其他三個區域的敵人与聖物由 RegionBuilder 依 resources/regions/*.tres
+## 的 enemy_counts/relic_count 佈防進場。
+##
+## ★ 計帳單一來源（iter-35 定案）：全圖總數只從 .tres 資料算，**不做
+## 逐隻 register**——逐區逐幀補帳在「玩家移動觸發進區」的正式局永遠追不
+## 齊（real 局 total 隨移動漂移、讀檔回填收歛性直接爆）。既有測試的計數
+## 判據（save_test total=7）保持不變：arena 的怪仍逐隻 register，
+## register 數＋其他區靜態數 = 全圖 total。
+##
+## 世界容器由 WorldDirector 持有（$WorldDirector/RegionHost/World），
+## 本節點逐幀追隨目前區域（_world 換指），怪／聖物掛容器下＝切區連容器
+## free，零跨區殘留。
 
 @export var warriors := 4
 @export var mages := 2
 @export var relics := 3
+## 世界區域數（全圖聖物總數的帳面來源＝各區 relic_count 之和；
+## 實際分佈在 resources/regions/*.tres）
+@export var world_regions := 4
 ## 首批上場怪數量（其餘為後備波）。開局 7 隻全場一起衝臉，玩家第一波
 ## 就被圍死；先上 4 隻、場上活著的 ≤2 隻時逐隻補上。只影響「上場節奏」
 ## 不影響總數——全部怪從生成起就 register（見 _spawn 的 _on_wave 佇列），
@@ -23,6 +39,31 @@ extends Node3D
 const ARENA_SPAWN_Z := -16.0
 
 var _world: Node = null
+## 目前區域 id（WorldDirector.current_id 的鏡像）：BOSS 只在 arena 生成，
+## 多區佈防的 skip 帳也按區結算
+var _region_id: StringName = &""
+## 本區扣除旗標（iter-35 多區讀檔）：非 arena 讀檔落點局，玩家所在區的
+## 佈防敵人是場上帳（RegionBuilder 實生成），不進區外靜態額（防雙帳）
+var _self_region_offset := false
+## 本區佈防怪已「進場」數（iter-35 多區讀檔）：進場額從帳面額移入場上帳
+## （total 不變、alive 加進場數）；去重用——同一區不重複補帳
+var _region_appeared := 0
+
+
+## 從 .tres 讀某區佈防怪數（非 arena；無 Director/查無→0）
+func _region_spawn_count(rid: StringName) -> int:
+	var dir := get_node_or_null("../WorldDirector")
+	if dir == null or rid == &"arena" or String(rid) == "":
+		return 0
+	var def: Resource = dir.call("def_of", rid)
+	if def == null:
+		return 0
+	var counts_v: Variant = def.get("enemy_counts")
+	var n := 0
+	if typeof(counts_v) == TYPE_DICTIONARY:
+		for c in (counts_v as Dictionary).values():
+			n += int(c)
+	return n
 var _spawn_started := false
 var _spawned := false
 ## 生成排程旗標：_ready 設起、_on_spawn_timer 清掉。Timer 訊號若因場景
@@ -35,6 +76,22 @@ var _backfill_stable := 0
 var _backfill_prev := -1
 var _skip_monsters := 0
 var _skip_relics := 0
+## 讀檔局的存檔全圖已收聖物（Main 在回填前用 set_pending_load_relics 注入）。
+## ★ 不能用 _skip_relics 做區外扣抵：set_skip_counts 的 cap 在 arena 生成
+## 數（3），邊界局存檔已收 12 會失真（iter-35 踩坑 left=9）
+var _pending_load_relics := 0
+## 讀檔局的存檔全圖 total（同上由 Main 進樹段注入；邊界局計數重建用）
+var _pending_load_total := 0
+
+
+## 讀檔局由 Main 在 set_skip_counts 同段呼叫：存檔的 relics_collected 全圖值
+func set_pending_load_relics(relics_saved: int) -> void:
+	_pending_load_relics = maxi(0, relics_saved)
+
+
+## 讀檔局由 Main 進樹段呼叫：存檔的 monsters_total（邊界局計數重建用）
+func set_pending_load_total(total_saved: int) -> void:
+	_pending_load_total = maxi(0, total_saved)
 ## 讀檔局生成延後計數（幀）：Main._ready 先 call defer_spawn(n) 把生成往後
 ## 推 n 幀，再在「await 兩幀」之後 call set_skip_counts——skip 一定趕得上。
 ## 實測踩坑（iter-16）：_ready 排 Timer/pending 補跑最早下一幀就生成，
@@ -64,7 +121,7 @@ func is_settled() -> bool:
 
 
 func _ready() -> void:
-	_world = get_node_or_null("../World")
+	_track_world()
 
 	# ★ 生成排程用「本節點自己的一帧 Timer」訊號鏈延後一幀。實測踩坑
 	# （iter-16）：(a) 呼叫端 await 執行期協程——4.8 parse 期拒絕；
@@ -80,6 +137,21 @@ func _ready() -> void:
 	# _process 的「skip 就緒」閘門獨佔驅動（協程恢復先於同幀 _process，
 	# 實測 set_skip_counts 一定趕得上）
 	_spawn_pending = true
+	# ★ 跨局殘留清零（iter-35 踩坑邊界讀檔局 left=9）：本節點腳本跨場景
+	# 復用，上一局的 pending（回填局暫存未落地被拆）/吞局記號/本章 appeared
+	# 不清的話，新局灌帳扣抵與去重全部錯帳
+	_pending_grant_mons = 0
+	_pending_grant_relics = 0
+	_self_region_offset = false
+	_region_appeared = 0
+	_load_settled = false
+	_grant_done = false
+	_backfill_wait = false
+	_skip_monsters = 0
+	_skip_relics = 0
+	_skip_ready = false
+	_pending_load_relics = 0
+	_pending_load_total = 0
 	_ready_frame = Engine.get_frames_drawn()
 	if not _spawn_armed_pending:
 		var t := get_tree().create_timer(0.001)
@@ -91,14 +163,120 @@ var _pending_frames := 0
 var _ready_frame := -1
 
 
+## 追隨目前區域容器（iter-35 多區化）：
+## - 有 WorldDirector（正式局）→ 用 $WorldDirector 的 current_id／區域根，
+##   容器統一命名 "World"（WorldDirector 保證），怪與聖物掛容器下＝切區
+##   連容器 free，零跨區殘留。
+## - 無 WorldDirector（既有測試直掛 World 的場景、選單背景）→ 退回
+##   "../World"（舊行為完全不變）。
+func _track_world() -> void:
+	var dir := get_node_or_null("../WorldDirector")
+	if dir != null:
+		# ★ 必須等 current_id 點火（Director._ready 已進區）才改追。
+		# 本節點 _ready 早於 Director（相鄰節點先序），此時 current_id
+		# 仍空——若直接退回 "../World"，正式局該路徑不存在，spawn_all
+		# 的 _world==null 閘會永遠攔住生成（iter-35 實測踩坑）。
+		# 未就緒時保持 _world=null，spawn Timer（延後多幀）自然等得到。
+		var cid: StringName = dir.get("current_id")
+		if String(cid) == "":
+			_world = null
+			return
+		_region_id = cid
+		# ★ 切區補帳（iter-35）：從 arena 走進程序化區時，該區佈防怪的帳
+		# 原本在區外靜態額（帳面額）；怪「進場」後改走場上帳——total 不變
+		# （帳面額減、場上額加），alive 加上進場數（可殺壓力）。
+		# ★ 只補「場上出現」不碰 total：total 灌水實測踩坑（alive 6≠5）
+		if _world != null and is_instance_valid(_world) \
+				and String(cid) != "" and cid != &"arena":
+			var appear: int = _region_spawn_count(cid) - _region_appeared
+			if appear > 0:
+				# ★ 進場＝帳面額轉場上帳：怪已計入 total（正常局灌帳含全部
+				# 程序化區額；非 arena 讀檔局由吞局段加回本區額）。進場只
+				# 加 alive（可殺壓力），動 total 必雙帳（實測踩坑 total=15）
+				GameManager.monsters_alive += appear
+		_region_appeared = _region_spawn_count(cid) if String(cid) != "" else 0
+		var w := dir.get("_region_root") as Node
+		_world = w if w != null and is_instance_valid(w) else null
+		return
+	_world = get_node_or_null("../World")
+
+
 func _process(_delta: float) -> void:
+	# ★ 非 arena 讀檔落點局（iter-35 多區讀檔）：玩家落在郊區/墓穴/高地
+	# 入口，本區佈防敵人是場上帳（RegionBuilder 實生成），不進區外帳；
+	# arena 的 7 怪 3 聖物不重生（照跑會把決戰區敵人灌進郊區局——實測
+	# 雙帳 total=2 alive=16）。吞局只做「帳務」：灌帳（扣本區額）＋細分帳
+	# ＋就位旗標；計數細分由 Main._finish_ready 的存檔回填收尾。
+	# 判據：skip 就位＋Director 現區≠arena＋本局尚未灌帳未就位
+	if _spawn_armed_pending and _skip_ready and not _grant_done and not _load_settled:
+		var dir_p := get_node_or_null("../WorldDirector")
+		var rid := StringName(String(dir_p.get("current_id"))) if dir_p != null else &""
+		if String(rid) != "" and rid != &"arena":
+			# ★ 邊界局（存檔瞬間已全圖通關）走專屬收斂段：不生成、不吞局，
+			# 但計數必須有「本局权威值」——Main 邊界路徑跳過 start_game，
+			# total 殘留舊局帳（實測雙帳 total=40）。計數從存檔重建後點火，
+			# 順序仍由 Main 主導（_finish_ready 等旗標 → apply_loaded_progress）
+			if _pending_load_relics >= GameManager.RELICS_REQUIRED:
+				_spawn_armed_pending = false
+				_spawn_pending = false
+				_grant_done = true
+				GameManager.monsters_total = _pending_load_total
+				GameManager.monsters_alive = 0
+				# 聖物帳同態：區外靜態額全數認帳為「已進場」（存檔已收 ≥ 門檻
+				# ＝場外已無未探明聖物），否則 _offregion_relics_left 殘留
+				# 9 顆把勝利判據吞掉（實測 won 不觸發）
+				GameManager.grant_offregion_totals(0, 0)
+				GameManager.set("_offregion_relics_spawned",
+					int(GameManager.relics_offregion))
+				# ★ 細分帳不在此灌（iter-35 踩坑 slain=29）：Main._ready 之後
+				# 才跑 apply_loaded_progress，它按存檔 killed 自己做 load_kill_split
+				_backfill_wait = false
+				_load_settled = true
+				settled.emit()
+				_tick_backlog()
+				return
+			_region_id = rid
+			_self_region_offset = true
+			_spawn_pending = false
+			_spawn_armed_pending = false
+			# ★ 帳務三段（存檔同態 total ＝ 帳面額＋殲滅＋本區額）：
+			#  1) 本區場上額 ＝ RegionBuilder 佈防數（RegionBuilder 自己生成，
+			#     帳在此單筆補進 total/alive；_self_region_offset 讓 grant 扣本區）
+			#  2) 存檔殲滅額 off_killed → 加 total ＋ 細分帳
+			#  3) 區外帳面額（其他區未探明）＝ _offregion_totals()。存檔
+			#     killed 的構成（本區額／區外額）本地無法拆——若 cap 殲滅額
+			#     再疊 total，會把「本區被殺的」重複計帳（實測踩坑 total=20）；
+			#     殲滅扣抵交給 Main 回填段的 max(重建值, 存檔 total) 收斂
+			var off_killed: int = mini(offregion_expect(), maxi(0, _skip_monsters))
+			var self_region_pending: int = _region_spawn_count(rid)
+			# ★ 先灌帳再加殲滅額（iter-35 踩坑 total=20）：吞局時 _backfill_wait
+			# 恆 false，grant 直接落地——若先加 off_killed 進 total，灌帳不再
+			# 經 pending 路徑扣它，殲滅額雙帳
+			_grant_offregion_progress_capped(_skip_relics, 0)
+			GameManager.monsters_total += self_region_pending + off_killed
+			GameManager.monsters_alive += self_region_pending
+			_region_appeared = self_region_pending
+			# ★ 本區聖物帳（iter-35）：RegionBuilder 生成的 relic 走 _collect
+			# 路徑（玩家收），但「場上有幾顆」的帳要先進 _offregion_relics_spawned
+			# 口徑——_offregion_relics_left 是「未進場」額，本區 relic 已進場，
+			# 計數器必須認帳（RegionBuilder 自己 note，見 _spawn_relics）
+			# 細分帳：存檔 killed 全數認帳為區外殲滅
+			GameManager.load_kill_split(maxi(0, _skip_monsters - off_killed), off_killed)
+			_backfill_wait = false
+			_load_settled = true
+			settled.emit()
+			_tick_backlog()
+			return
+	# 多區化：逐幀同步區域引用（WorldDirector 進區／換區都發生在兩幀之間，
+	# 本節點所有世界依賴動作——spawn_all／聖物掛載——都讀 _world）
+	_track_world()
 	# 讀檔局（Main._enter_tree 已 arm_spawn_when_skipped）：本節點是
 	# _process 狀態機的最早消費者——skip 就緒（Main 協程恢復段設好）後
 	# 在這裡一次性生成，順序天然排在 Main 之前，回填鏈同幀點火
 	if _spawn_armed_pending and _skip_ready:
 		_spawn_armed_pending = false
 		_spawn_defer_frames = 0
-		if _spawn_pending:
+		if _spawn_pending and _world != null and is_instance_valid(_world):
 			_on_spawn_timer()
 		if _backfill_wait:
 			_step_backfill()
@@ -120,6 +298,9 @@ func _process(_delta: float) -> void:
 			pass
 		elif _spawn_defer_frames > 0:
 			_spawn_defer_frames -= 1
+		elif _world == null or not is_instance_valid(_world):
+			# 世界未就緒（等 WorldDirector 進區）：不清旗標、下幀再試
+			pass
 		else:
 			_spawn_pending = false
 			_on_spawn_timer()
@@ -179,6 +360,11 @@ func _on_spawn_timer() -> void:
 		# 讀檔局：Main 用 defer_spawn() 把生成往後推，等 set_skip_counts
 		# 就位。Timer 已消耗，之後由 _process 逐幀倒數後補跑
 		return
+	# ★ 世界未就緒不生成也不清旗標（iter-35）：正式局的 _world 要等
+	# WorldDirector._ready 進區點火 current_id，Timer 可能早於它一幀。
+	# 保持 _spawn_pending 讓 _process 補跑鏈逐幀重試直到世界出現
+	if _world == null or not is_instance_valid(_world):
+		return
 	_spawn_pending = false
 
 	if not is_inside_tree():
@@ -205,8 +391,85 @@ func _on_spawn_timer() -> void:
 
 
 func _backfill_totals(killed_v: int) -> void:
+	# ★ 先灌區外帳（見 _grant_offregion_progress）、再算 alive（iter-35
+	# 踩坑：先 alive＝total−killed 後才 grant，區外額 13 隻被算進 alive）。
+	# grant 只加 total 不加 alive；alive 用「灌帳前」的 arena 帳算：
+	#   alive ＝ arena_total（灌帳前 total）− killed
+	# killed 是存檔的 arena 殲滅數（skip 閘已把區外殲滅排除在回填之外——
+	# 存檔 killed 若含區外額，那是 won_boundary 測試直接灌的帳，
+	# 下方 clamp 保底不為負）
+	var arena_total := GameManager.monsters_total
+	var off_killed_v := 0
+	# ★ 殭屍 register 防呆（iter-35 踩坑 save_test 讀檔局 arena_total=18）：
+	# 回填收斂（本函式執行點）時 total 必須只有本局 arena register。
+	# 讀檔局灌帳只有 pending 路徑（暫存不落地）與吞局段（不經本函式），
+	# 此刻 total＞本局 arena 應有額＝換場空檔的舊局怪 register 混入
+	# （章閘擋不住「新局 spawn 窗內才送達」的舊局 register）。权威上限：
+	# arena 全量＝warriors＋mages＋BOSS。超出的殭屍帳直接裁掉
+	if _skip_monsters > 0:
+		arena_total = mini(arena_total, warriors + mages + 1)
+	if _skip_monsters > 0:
+		# Main 傳進的存檔值 killed_v 為準，不用回填等待期間累加的
+		# monsters_alive_died——換場 free 觸發的舊局殭屍死亡會污染它
+		# （殭屍怪 Die 狀態的 call_deferred 回呼跨場景送達）
+		off_killed_v = mini(offregion_expect(), maxi(0, killed_v))
+		# ★ 帳面額已扣掉的殲滅額要加回 total（存檔同態）：grant 路徑只灌
+		# 「未探明額 13−2＝11」，殲滅帳 2 在此加回——區外殲滅經 killed 進
+		# total（iter-35 踩坑 region 讀檔局 total 少算殲滅額）
+		# arena 讀檔局（arena_total>0）不需要：它的 killed 由下方
+		# `monsters_total += killed_v` 統一進帳
+	if _pending_grant_mons > 0 or _pending_grant_relics > 0:
+		_grant_done = true
+		# 讀檔局的區外帳用「存檔口徑」灌帳：存檔 total 是存檔瞬間的帳，
+		# 當時可能已有區外怪被殺（它們離開帳面額、進 killed）。帳面額
+		# 只剩「未探明」部分＝靜態額−存檔區外殲滅，殲滅額經 killed 加回
+		# total，兩本帳加起來與存檔瞬間同態。聖物帳同理：存檔 relics_v
+		# 含已收的區外聖物，靜態額要扣掉已收額。
+		# ★ 扣抵額口徑（iter-35 踩坑邊界讀檔局 left=9、勝利吞局）：
+		# 存檔已收 relics_v 是跨區全圖帳，區外靜態額要扣掉「已收中屬區外
+		# 的部分」。本地無分佈資訊——保守假設已收優先落在 arena 場
+		# （本局生成上限 relics 顆），殘差認帳為區外已收
+		var relic_credit: int = mini(
+			maxi(0, _pending_load_relics - relics), _pending_grant_relics)
+		GameManager.grant_offregion_totals(
+			maxi(0, _pending_grant_mons - off_killed_v),
+			maxi(0, _pending_grant_relics - relic_credit))
+		_pending_grant_mons = 0
+		_pending_grant_relics = 0
+		# ★ 帳本錨定（iter-35 踩坑 alive=16）：回填等待的數幀裡，換場 free
+		# 觸發的舊局殭屍死亡照樣經 on_monster_died 污染 alive/died。
+		# 殭屍帳的準確判據是「章」：殭屍怪帶舊世代章，其帳全部在
+		# _offregion_kills（take_offregion_kill 不查章，只認 meta）。
+		# grant 剛把 _offregion_kills 歸零，此刻非零＝全是回填窗殭屍帳，
+		# 退回 alive、清掉 died。本局真實死亡只可能在 settled 之後。
+		var zombie_off: int = int(GameManager.get("_offregion_kills"))
+		GameManager.monsters_alive += maxi(0, int(zombie_off))
+		GameManager.set("_offregion_kills", 0)
+		GameManager.monsters_alive_died = 0
+		# ★ 區外殲滅帳加回 total（存檔同態）：grant 灌的是「未探明額」，
+		# killed 裡的區外殲滅額經本行進帳。arena 讀檔局 off_killed_v 同值
+		# 但下方 `+= killed_v` 已含全部殲滅——只在無 arena register 鏈
+		# （非 arena 讀檔局，arena_total=0）時補這筆
+		if arena_total == 0 and off_killed_v > 0:
+			GameManager.monsters_total += off_killed_v
+	else:
+		# ★ grant 在回填收斂前就落地（正常順序：spawn_all 尾端直接灌）：
+		# 帳已在 total 內，不能再加，但要清掉 pending 旗標——留著的話
+		# 後續「偽回填」（Main 對已就位局補發 load_pending）會重灌一次，
+		# total 灌水（iter-35 實測 save_test total=26）
+		_grant_done = true
 	GameManager.monsters_total = GameManager.monsters_total + killed_v
-	GameManager.monsters_alive = GameManager.monsters_total - killed_v
+	GameManager.monsters_alive = clampi(arena_total - killed_v, 0, GameManager.monsters_total)
+	# ★ 殭屍帳防呆（iter-35 實測踩坑 alive=1）：回填等待的數幀裡，換場 free
+	# 觸發的舊局殭屍死亡經 on_monster_died 扣穿 alive／污染 died。本局
+	# register 鏈（arena_total，收斂判定已保证其穩定＝本局權威數）＋存檔帳
+	# 才是權威口徑：alive 恒為 arena 全量−存檔殲滅，died 只認存檔細分
+	GameManager.monsters_alive_died = 0
+	GameManager.monsters_alive = clampi(arena_total - killed_v, 0, GameManager.monsters_total)
+	# iter-35：殲滅細分帳回填（存檔 killed 是 slain 總額，拆回兩本帳）：
+	# 區外額優先認帳（cap 在存檔值內），殘差（存檔 killed < 區外帳面額）
+	# 留在未死帳——讀檔局還可殺的數＝total−slain，與存檔瞬間同態
+	GameManager.load_kill_split(maxi(0, int(killed_v) - off_killed_v), off_killed_v)
 	GameManager.monster_count_changed.emit(
 		GameManager.monsters_alive, GameManager.monsters_total)
 	_load_settled = true
@@ -230,7 +493,18 @@ func spawn_all() -> void:
 	# 累加一起抹掉；實測踩坑 iter-16 total=5）。語意：
 	#   本局 register 數（殭屍怪不會再 register）＋存檔 killed ＝ 總數
 	# 見函式尾端 _backfill_totals
-	var points: Array[Vector3] = _world.call("spawn_points")
+	var points: Array[Vector3] = []
+	if _world.has_method("spawn_points"):
+		points = _world.call("spawn_points")
+	elif _world.has_method("get_exit_points"):
+		# 程序化區（RegionBuilder）沒有 spawn_points：用門口當生成點池
+		# （怪在門附近出沒，符合 ambush 語意；iter-35 踩坑 Nonexistent call）
+		for ex in _world.call("get_exit_points").values():
+			var p := ex as Vector3
+			var inward := Vector3(-p.x, 0, -p.z)
+			points.append(p + (inward.normalized() * 6.0 if inward.length_squared() > 0.01 else Vector3.ZERO))
+		if points.is_empty():
+			points.append(Vector3(8, 0.1, 8))
 	var player_pos := Vector3.ZERO
 	var pl := get_tree().get_first_node_in_group("player") as Node3D
 	if pl != null:
@@ -288,20 +562,107 @@ func spawn_all() -> void:
 				r.position = (pp + away.normalized() * 1.5) + Vector3(0, 0.6, 0)
 		get_parent().add_child(r)
 	_spawn_boss()
-	# ★ 讀檔局的計數回填不在這裡做。踩過的坑（iter-16）：在 spawn_all 尾端
-	# await 回填，呼叫端（Main._ready）拿不到協程對象（Godot 4.8 對 parse
-	# 期回傳 void 的函式不給 await），只能輪詢旗標——但回填排在本函式的
-	# await 之後、旗標點火更晚，而 register 鏈因 ModelHost 掛模型被推遲
-	# 很多幀，任何「呼叫端自己等」的寫法都有競態。收斂：生成（本函式）
-	# 與「等 register 穩定→回填→點火」（_spawn_all_deferred 尾段）都在
-	# SpawnSystem 自己的協程裡一口氣做完
+	_grant_offregion_progress()
+
+
+## iter-35 多區計帳（單一來源＝.tres 資料，不做逐隻 register）：
+## 其他區域的佈防敵人与聖物不進場就無法逐隻記帳（玩家何時進區不可控，
+## 逐區補帳會造成 total 漂移——iter-35 實測踩坑）。開局直接把「非 arena
+## 區」的靜態數額一次灌入 total 與 relics 帳：
+##   monsters_total ＝ arena（register 鏈：warriors+mages+BOSS）＋Σ其他區
+##   relics_collected 語意＝全圖「尚存聖物」由 relic 群組清點；这里把
+##   其他區的 relic_count 總數加進 GameManager 的新欄區外聖物數，
+##   HUD／勝利判定用「群組清點＋區外清點」合計。
+## 讀檔 skip 只作用在 arena 本局生成（既有語意完全不變）。
+func _grant_offregion_progress() -> void:
+	_grant_offregion_progress_capped(0, 0)
+
+
+## iter-35 吞局專用：灌帳減去「存檔殲滅額／已收聖物」（這些已另行進帳，
+## 帳面額只灌未探明部分）。cap 由呼叫端傳入
+func _grant_offregion_progress_capped(relic_cap: int, kill_cap: int) -> void:
+	var totals := _offregion_totals()
+	var extra_mons := maxi(0, int(totals[0]) - kill_cap)
+	var extra_relics := maxi(0, int(totals[1]) - relic_cap)
+	if _grant_done:
+		return
+	# ★ 灌帳必須在回填收歛「之後」：_step_backfill 用「monsters_total 連續
+	# 兩幀不成長」判定 register 鏈安定——本函式若同步加 total，對照組永遠
+	# 追不上（讀檔局回填誤判）。正常局（無回填等待）直接灌；回填局暫存，
+	# 由 _backfill_totals 點火後補跑。
+	if _backfill_wait:
+		_pending_grant_mons = extra_mons
+		_pending_grant_relics = extra_relics
+	else:
+		_grant_done = true
+		GameManager.grant_offregion_totals(extra_mons, extra_relics)
+
+
+## 灌帳暫存（回填局專用，見 _grant_offregion_progress 注釋）
+var _pending_grant_mons := 0
+var _pending_grant_relics := 0
+## 冪等防呆：區外帳一局只灌一次（實測踩坑：讀檔鏈多條路徑都碰灌帳，
+## 重複加帳 total 灌水）。見 _grant_offregion_progress／_backfill_totals
+var _grant_done := false
+
+
+## iter-35：區外帳的公開彙算口（從 .tres 現算，與 _grant_offregion_progress
+## 同來源）。讀檔路徑（GameManager.apply_loaded_progress）拆帳用：存檔
+## total 含區外額，本局只重建 arena register 鏈。
+func offregion_expect() -> int:
+	return int(_offregion_totals()[0])
+
+
+func offregion_relics_expect() -> int:
+	return int(_offregion_totals()[1])
+
+
+## 從 WorldDirector 的 .tres 彙算 [怪數, 聖物數]。無 Director（舊測試局）→ 0
+func _offregion_totals() -> Array:
+	var dir := get_node_or_null("../WorldDirector")
+	if dir == null:
+		return [0, 0]
+	var extra_mons := 0
+	var extra_relics := 0
+	for rid_v in dir.call("regions"):
+		var rid := StringName(String(rid_v))
+		if rid == &"arena":
+			continue
+		# ★ 本區扣除（iter-35 踩坑雙帳 17＞13）：非 arena 讀檔落點局，
+		# 玩家所在區的佈防敵人是「場上帳」（RegionBuilder 實生成），
+		# 不能同時留在區外靜態額——扣本區額
+		if _self_region_offset and rid == _region_id:
+			continue
+		var def: Resource = dir.call("def_of", rid)
+		if def == null:
+			continue
+		var counts_v: Variant = def.get("enemy_counts")
+		if typeof(counts_v) == TYPE_DICTIONARY:
+			for c in (counts_v as Dictionary).values():
+				extra_mons += int(c)
+		var rc_v: Variant = def.get("relic_count")
+		if rc_v != null:
+			extra_relics += int(rc_v)
+	return [extra_mons, extra_relics]
 
 
 ## BOSS 生成：讀檔時若存檔總數已含 BOSS（>= 基礎敵數＋1）視為已擊殺，跳過。
 ## BOSS 不佔普通生成點、不参与 _spread（體型大、固定鎮守北門）。
+## iter-35 多區化：BOSS 只鎮守 arena（終局區）——程序化區沒有北門地形，
+## 且全圖 BOSS 一筆帳，BOSS 戰就是收集完 12 顆聖物後回競技場決戰。
 func _spawn_boss() -> void:
 	if boss_scene == null:
 		return
+	# ★ 用 _region_id 閘會誤傷讀檔局（iter-35 踩坑）：本局首次 spawn 可能
+	# 發生在 Main.switch_to_start 換區之後（_region_id 已是別區），BOSS 是
+	# 全圖一筆帳、鎮守 arena 北門，跟「玩家目前在哪」無關。改讀 Director 的
+	# 「本局決戰區」常數（無 Director 的舊測試局退回 _region_id 語意）
+	var dir := get_node_or_null("../WorldDirector")
+	var boss_region := String(_region_id)
+	if dir != null:
+		boss_region = String(dir.call("boss_region"))
+	if boss_region != "" and boss_region != "arena":
+		return  # 其他區域的敵人由區域自身佈防（iter-35）
 	if _skip_monsters > warriors + mages:
 		return
 	var b := boss_scene.instantiate()
@@ -314,6 +675,8 @@ func _spawn_boss() -> void:
 	var st := b.get_node_or_null("StateMachine/Main")
 	if st != null and warrior_scene != null:
 		st.set("summon_scene", warrior_scene)
+	# ★ 章在進樹前蓋（同 _spawn 的注釋：換場 exit 回呼順序）
+	GameManager.stamp_monster(b)
 	get_parent().add_child(b)
 	GameManager.register_monster(b)
 	_ensure_hostile_group(b)
@@ -378,7 +741,13 @@ func _spawn(ps: PackedScene, pos: Vector3) -> void:
 		return
 	var mon := m
 	mon.position = _spread(pos) + Vector3(0, 0.1, 0)
-	get_parent().add_child(mon)
+	# 掛進目前區域容器（多區化）：切區連容器一起 free，殭屍怪不會跨區殘留
+	(_world if _world != null and is_instance_valid(_world) else get_parent()).add_child(mon)
+	# ★ 章在「進樹前」蓋（iter-35 踩坑 alive=16）：換場 free 舊場景時，
+	# 舊怪的 Die 狀態 exit 回呼在同幀送達死亡帳——章若晚於進樹，
+	# exit 回呼落在蓋章之前，殭屍帳就計進新局。進樹前排隊、進樹時觸發
+	# exit，順序天然正確
+	GameManager.stamp_monster(mon)
 	GameManager.register_monster(mon)
 	# ★ 群組補發（--script 模式實測雷）：headless --script 下怪進樹時
 	# CharacterBase._ready 的 add_to_group 會靜默失效（同幀對照組：手動
@@ -465,9 +834,13 @@ func _spawn_queued(ps: PackedScene, pos: Vector3) -> void:
 	# 怪在容器裡正常進樹：群組、hurtbox、_ready 全部照走——只有
 	# 「思考」（_process/_physics_process）被 DISABLED 凍結。
 	# ★ 用 DISABLED 不用 PAUSABLE：結算面板就是 get_tree().pause=True，
-	# PAUSABLE 的佇列怪在結算那幾秒會集体醒過來（實測踩坑）；
-	# DISABLED 在任何 pause 狀態下都不動，放行一律靠上面显式改回 INHERIT。
-	get_parent().add_child(holder)
+	# PAUSABLE 的佇列怪在結算那幾秒會集体醒過來（實測踩坑）；DISABLED 在
+	# 任何 pause 狀態下都不動，放行一律靠上面显式改回 INHERIT。
+	# 容器掛進目前區域（多區化）：切區連容器一起 free，佇列怪不跨區
+	var host_parent: Node = _world if _world != null and is_instance_valid(_world) else get_parent()
+	# ★ 章在進樹前蓋（同 _spawn 的注釋：換場 exit 回呼順序）
+	GameManager.stamp_monster(mon)
+	host_parent.add_child(holder)
 	GameManager.register_monster(mon)
 	_backlog.append(holder)
 

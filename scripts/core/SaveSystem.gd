@@ -14,15 +14,21 @@ static func has_save() -> bool:
 ## 存目前局勢。player 允许为 null（死亡後存檔只剩进度）。
 ## gm 為 GameManager autoload（由呼叫端傳入）：static 函式內不能直接引用
 ## autoload 單例名——--script 模式下它不在全域命名空間。
-static func save_game(player: Node, gm: Node) -> bool:
+static func save_game(player: Node, gm: Node, region_id: String = "") -> bool:
 	var data := {
 		"version": SAVE_VERSION,
 		"saved_at": Time.get_datetime_string_from_system(),
 		"relics_collected": gm.relics_collected,
-		"monsters_killed": maxi(0, gm.monsters_total - gm.monsters_alive),
+		# iter-35：killed＝全圖已殲滅（場上死亡＋區外殲滅，_slain_total）。
+		# 不能用 total−alive：total 含區外帳面額但它們從未進 alive，
+		# 相減會把「未探明的區外怪」全算成已殺（實測 33/33 假邊界）
+		"monsters_killed": gm.call("_slain_total"),
 		"monsters_total": gm.monsters_total,
 		"player_hp": 0.0,
 		"player_mana": 0.0,
+		# iter-35 多區化：記錄玩家所在區（讀檔回到該區入口）。
+		# 空字串＝呼叫端無 WorldDirector（舊測試局），讀檔預設 arena
+		"region": region_id,
 	}
 	if player != null and is_instance_valid(player):
 		data["player_hp"] = player.hp

@@ -53,13 +53,25 @@ func _process(_delta: float) -> void:
 			# 清場：殺光全部怪物（走 take_damage 正式死亡路徑）＋收光聖物。
 			# iter-21 後 hostile_monster 只代表場上敵人，佇列怪要另從
 			# SpawnSystem._backlog 取得；两者都要殺才算清完本局 total。
+			# ★ iter-35 多區化：區外帳（程序化區佈防）是靜態額，場上無實體：
+			# 殲滅額用 take_offregion_kill 逐筆認帳；區外聖物帳要「實收」——
+			# 玩家落點區（arena）RegionBuilder 佈防的 3 顆是場上實體，收光後
+			# 區外帳面額要同步 note 進場（_offregion_relics_left 扣抵），
+			# 剩餘未進場額直接認帳清零，否則勝利不觸發（iter-35 實測踩坑）
+			var ss := get_tree().current_scene.get_node_or_null("SpawnSystem") if get_tree().current_scene != null else null
+			var off_mons: int = 0
+			if ss != null:
+				off_mons = int(ss.call("offregion_expect"))
+			for _k in range(maxi(0, off_mons)):
+				gm.call("take_offregion_kill")
+			var off_relics_total: int = int(gm.get("relics_offregion"))
+			gm.set("_offregion_relics_spawned", off_relics_total)
 			for m in get_tree().get_nodes_in_group("hostile_monster"):
 				m.call("take_damage", 99999.0, null)
-			var ss := get_tree().current_scene.get_node_or_null("SpawnSystem") if get_tree().current_scene != null else null
-			if ss != null:
-				for holder in ss.get("_backlog"):
-					if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
-						holder.get_child(0).call("take_damage", 99999.0, null)
+			var backlog: Array = ss.get("_backlog") if ss != null else []
+			for holder in backlog:
+				if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
+					holder.get_child(0).call("take_damage", 99999.0, null)
 			for r in get_tree().get_nodes_in_group("relic"):
 				r.call("_collect")
 			_phase = 1

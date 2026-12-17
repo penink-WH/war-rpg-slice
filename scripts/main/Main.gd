@@ -19,6 +19,16 @@ func _enter_tree() -> void:
 		var ss_early := get_node_or_null("SpawnSystem")
 		if ss_early != null:
 			ss_early.call("arm_spawn_when_skipped")
+			# ★ 存檔已收聖物要在「進樹段」就注入：回填收斂（_process 狀態機）
+			# 可能早於 Main._ready 協程恢復的 set_pending_load_relics——晚到的
+			# 話灌帳扣抵拿到 0（iter-35 踩坑邊界局 left=9）。--script 模式
+			# 子節點 _ready 先於本根節點 _ready，同幀清零競態也在此避開
+			var sv: Variant = SaveSystem.load_game()
+			if sv != null:
+				ss_early.call("set_pending_load_relics",
+					int(float(sv.get("relics_collected", 0))))
+				ss_early.call("set_pending_load_total",
+					int(float(sv.get("monsters_total", 0))))
 
 
 func _ready() -> void:
@@ -35,6 +45,15 @@ func _ready() -> void:
 		data = SaveSystem.load_game()
 		if data == null:
 			load_pending = false
+	# iter-35 多區化：非 arena 的讀檔位置→該區門口（回最近入口）。
+	# 必須在 _ready 同步段、任何 await 之前切換：SpawnSystem 的生成排程
+	# 在兩幀後開火，屆時 _track_world 已指向新區，skip 閘／回填路徑照常。
+	# 邊界局（已通關）留 arena 決戰區讀檔，不跳區。
+	var region_v := String(data.get("region", "arena")) if data != null else "arena"
+	if load_pending and region_v != "arena" and region_v != "":
+		var dir_early := get_node_or_null("WorldDirector")
+		if dir_early != null and dir_early.has_method("switch_to_start"):
+			dir_early.call("switch_to_start", StringName(region_v))
 	# 邊界存檔＝存檔瞬間怪全滅＋聖物已收滿：讀檔重建後場上 0 怪 0 聖物，
 	# 正常生成路徑不會再觸發任何勝利檢查（殭屍局），要走專屬回填路徑。
 	# 非讀檔局 data 是 null，全部取值走預設 0 → boundary=false。
@@ -65,6 +84,14 @@ func _ready() -> void:
 	player = get_node_or_null("Player")
 	if spawn_system == null or player == null:
 		return
+	# iter-35：把敵人／聖物場景交給 WorldDirector（程序化區佈防用）。
+	# 晚於首次 _enter 也無妨：arena 是 built 區不吃注入，其他區進區時才讀
+	var dir := get_node_or_null("WorldDirector")
+	if dir != null and dir.has_method("set_enemy_scenes"):
+		dir.call("set_enemy_scenes", {
+			"warrior": spawn_system.get("warrior_scene"),
+			"mage": spawn_system.get("mage_scene"),
+		}, spawn_system.get("relic_scene") as PackedScene)
 	if load_pending:
 		# 讀檔局：生成由 _ready 同步段的 arm_spawn_when_skipped 閘住，
 		# 等本協程恢復、set_skip_counts 之後才由 SpawnSystem._process 執行
@@ -72,7 +99,7 @@ func _ready() -> void:
 		player.restore_vitals(
 			float(data.get("player_hp", 120.0)), float(data.get("player_mana", 80.0)))
 		# 等 SpawnSystem 回填完成旗標（生成＋計數安定）後再接線收尾
-		_finish_ready(boundary, total_v, killed_v, relics_v)
+		_finish_ready(boundary, total_v, killed_v, relics_v, load_pending)
 		return
 	_after_spawn(boundary, total_v, killed_v, relics_v)
 
@@ -80,9 +107,10 @@ func _ready() -> void:
 ## 讀檔局尾段：等 SpawnSystem 回填旗標點火（register 鏈穩定＋計數回填
 ## 完成）後再套用存檔計數與勝負檢查。不等旗標會搶在回填之前執行、
 ## 拿到半截 total（實測踩坑 total=5）
-func _finish_ready(boundary: bool, total_v: int, killed_v: int, relics_v: int) -> void:
+func _finish_ready(boundary: bool, total_v: int, killed_v: int, relics_v: int, load_pending := false) -> void:
 	var guard := 0
-	while not bool(spawn_system.get("_load_settled")) and guard < 600:
+	var ss := spawn_system
+	while not bool(ss.get("_load_settled")) and guard < 600:
 		await get_tree().process_frame
 		guard += 1
 		if not is_inside_tree():
@@ -95,11 +123,21 @@ func _finish_ready(boundary: bool, total_v: int, killed_v: int, relics_v: int) -
 		# 接線都由結算鏈負責，這裡再套存檔值會把 WON 覆蓋回 PLAYING
 		return
 	if not boundary:
-		# 普通讀檔局：total/alive 已由 spawn_all 回填（本局進場數＋存檔
-		# killed）；relics 用存檔權威值補上並發 HUD 訊號。
+		# 普通讀檔局：total/alive 已由本局生成路徑回填（arena 局＝spawn_all
+		# 回填；非 arena 吞局＝_process 吞局段）；relics 用存檔權威值補上並
+		# 發 HUD 訊號。
 		# ★ 不能再呼叫 apply_loaded_progress：它按 killed 重算 alive，
 		# 會把 spawn_all 已扣過的 killed 再扣一次（實測 alive 雙扣）
+		# ★ 邊界局不進這裡（邊界分支在上面），計數由 _after_spawn 的
+		# apply_loaded_progress 從存檔重建
 		GameManager.relics_collected = relics_v
+		# ★ 存檔 total 為權威（iter-35 多區）：吞局段以「本區額＋存檔殲滅＋
+		# 區外未探明額」重建 total，無法涵蓋「存檔瞬間已探明但未殲滅」的
+		# 其他區帳（例如玩家曾進場又離開的區）——實測 total=11＜存檔 13。
+		# 探明額只增不減：取大合併。arena spawn_all 回填局（吞局記號未設）
+		# 行為完全不變
+		if bool(spawn_system.get("_self_region_offset")):
+			GameManager.monsters_total = maxi(GameManager.monsters_total, total_v)
 		GameManager.monster_count_changed.emit(
 			GameManager.monsters_alive, GameManager.monsters_total)
 	_after_spawn(boundary, total_v, killed_v, relics_v)
@@ -114,6 +152,11 @@ func _after_spawn(boundary: bool, total_v: int, killed_v: int, relics_v: int) ->
 		# 檢查——條件直接成立，同步判 WON＋設 4 秒倒數，路徑與正常收
 		# 聖物一致。順序重要：計數要在切 PLAYING 前灌好，否則閘門一開
 		# 條件不成立就永遠不會再有人檢查（殭屍局）
+		# ★ 聖物帳要先清（iter-35 踩坑 left=9 吞勝利）：邊界語意＝全圖聖物
+		# 已收光，區外靜態額全部認帳為「已進場」。必須在 check_victory_now
+		# 之前——relics_left 判據含 _offregion_relics_left()
+		GameManager.set("_offregion_relics_spawned",
+			int(GameManager.relics_offregion))
 		GameManager.apply_loaded_progress(total_v, killed_v, relics_v)
 		GameManager.state = GameManager.AppState.PLAYING
 		GameManager.check_victory_now()

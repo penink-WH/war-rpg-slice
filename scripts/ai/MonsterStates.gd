@@ -464,6 +464,8 @@ func _release_summons(_m: MonsterAI) -> void:
 		if s == null or not is_instance_valid(s):
 			continue
 		s.position = e["pos"]
+		# ★ 章在進樹前蓋（同 SpawnSystem._spawn 的注釋：換場 exit 回呼順序）
+		GameManager.stamp_monster(s)
 		scene_root.add_child(s)
 		GameManager.register_monster(s)
 		# 出場動畫：ModelHost 是 call_deferred 掛模型，本幀 anim 還是 null，

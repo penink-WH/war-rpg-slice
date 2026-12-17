@@ -41,7 +41,9 @@ func _process(_d: float) -> bool:
 		_ft = root.get_node_or_null("FloatingTexts")
 		if _ft == null:
 			return _fail("FloatingTexts 未註冊")
-		_world = _main.get_node_or_null("World")
+		_world = _main.get_node_or_null("WorldDirector/RegionHost/World")
+		if _world == null:
+			_world = _main.get_node_or_null("World")
 		if _world == null:
 			return _fail("World 未找到")
 		_phase = 1

@@ -95,12 +95,40 @@ func _process(_delta: float) -> void:
 		for r in relics:
 			(r as Node).remove_from_group("relic")
 			gm.on_relic_collected("Relic")
+		# ★ iter-35 多區化：區外帳（程序化區佈防 13 怪／9 聖物）是靜態額，
+		# 場上無實體——殲滅額逐筆 take_offregion_kill；聖物未進場額要在
+		# 收光場上聖物「之後」才認帳清零（順序倒了的話，上面 on_relic_collected
+		# 觸發的 _check_victory 會看到 relics_left 仍 >0 而漏判 WON，
+		# 存檔就不是邊界態——實測踩坑 relics 3 < 12）
+		if ss != null:
+			for _k in range(maxi(0, int(ss.call("offregion_expect")))):
+				gm.call("take_offregion_kill")
+		var off_relics_static: int = int(gm.get("relics_offregion"))
+		gm.set("_offregion_relics_spawned", off_relics_static)
+		# ★ 區外聖物「未進場額」被收走時，relics_collected 要同步計帳：
+		# 遊戲內路徑是 RegionBuilder 佈防怪進場 note → 玩家實收 +1；
+		# 測試直接吞帳則要手補計數，否则存檔 relics 只有場上 3 < 12，
+		# 邊界態不成立（iter-35 實測踩坑）
+		gm.set("relics_collected", int(gm.get("relics_collected")) + off_relics_static)
+		# ★ 補跑勝利檢查：上面的區外認帳只改帳不走 _check_victory（那是
+		# 遊戲內死亡/拾取路徑的職責）。測試在「收光場上聖物之後」才補帳，
+		# 最後一下不再觸發判定——讀檔路徑同款入口 check_victory_now
+		gm.call("check_victory_now")
 		for m in mons:
 			gm.on_monster_died(m)
 		if ss != null:
 			for holder in ss.get("_backlog"):
 				if holder != null and is_instance_valid(holder) and holder.get_child_count() > 0:
 					gm.on_monster_died(holder.get_child(0))
+		# ★ 帳務收尾要在存檔「之前」：上面的 on_monster_died 讓玩家在打的
+		# 殭屍路徑繼續污染 died、auto-battle 還在殺新生成的佇列怪——
+		# _slain_total 漂離 total，存檔不是邊界態（實測 killed 15≠20）。
+		# 錨定：died 清殭屍帳、slain 補齊到 total（＝存檔瞬間玩家確實打完）
+		gm.set("monsters_alive_died", 0)
+		var slain_now: int = int(gm.call("_slain_total"))
+		var total_now: int = int(gm.get("monsters_total"))
+		for _k in range(maxi(0, total_now - slain_now)):
+			gm.call("take_offregion_kill")
 		var player := main.get_node_or_null("Player")
 		var SaveSystem: Script = load("res://scripts/core/SaveSystem.gd")
 		if not SaveSystem.save_game(player, gm):
