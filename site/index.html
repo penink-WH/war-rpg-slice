@@ -4,20 +4,29 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>聖戰遺蹟 War RPG Slice｜官方網站</title>
-<meta name="description" content="奇幻中世紀魔法戰爭 3D RPG 垂直切片——斬擊、火球、無敵翻避，闖過骷髏競技場，奪回三件聖物。macOS 免費下載。">
+<meta name="description" content="奇幻中世紀魔法戰爭 3D RPG 垂直切片——四區遺蹟世界、七個任務、打字機對話與選項、斬擊／火球／翻滾戰鬥。macOS 與 Android APK 免費下載。">
 <meta property="og:title" content="聖戰遺蹟 War RPG Slice">
-<meta property="og:description" content="奇幻中世紀魔法戰爭 3D RPG 垂直切片。macOS 免費下載。">
+<meta property="og:description" content="奇幻中世紀 3D RPG 垂直切片。四區世界、任務與對話。macOS＋Android APK 免費下載。">
 <meta property="og:image" content="img/capsule_616x353.png">
+<meta name="theme-color" content="#1c1410">
 <style>
 :root{
   --ink:#1c1410; --sand:#c9a876; --sand-dark:#8a6f4d; --gold:#e8c66a;
   --paper:#f3ead8; --stone:#3a3230;
 }
 *{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
 body{
   font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
   background:var(--ink); color:var(--paper); line-height:1.7;
 }
+nav{
+  position:sticky; top:0; z-index:20; display:flex; gap:1.6rem; justify-content:center;
+  padding:.75rem 1rem; background:rgba(28,20,16,.86); backdrop-filter:blur(8px);
+  border-bottom:1px solid #33281e; font-size:.92rem; letter-spacing:.08em;
+}
+nav a{color:var(--sand); text-decoration:none}
+nav a:hover{color:var(--gold)}
 .hero{
   position:relative; min-height:88vh; display:flex; flex-direction:column;
   justify-content:center; align-items:center; text-align:center;
@@ -38,22 +47,24 @@ body{
   color:var(--paper); text-transform:uppercase; text-shadow:0 2px 12px rgba(0,0,0,.9);
 }
 .hero .tag{
-  max-width:46rem; font-size:clamp(1rem,2vw,1.25rem);
+  max-width:48rem; font-size:clamp(1rem,2vw,1.25rem);
   text-shadow:0 2px 10px rgba(0,0,0,.9);
 }
 .btns{margin-top:2.6rem; display:flex; gap:1rem; flex-wrap:wrap; justify-content:center}
 .btn{
-  display:inline-block; padding:.9em 2.4em; border-radius:.5em; font-size:1.1rem;
+  display:inline-block; padding:.9em 2.1em; border-radius:.5em; font-size:1.05rem;
   font-weight:700; text-decoration:none; letter-spacing:.08em; transition:transform .15s;
 }
 .btn:hover{transform:translateY(-2px)}
 .btn-primary{background:var(--gold); color:var(--ink)}
 .btn-ghost{border:2px solid var(--gold); color:var(--gold)}
-section{max-width:72rem; margin:0 auto; padding:6rem 6vw 2rem}
+section{max-width:72rem; margin:0 auto; padding:5rem 6vw 1.5rem}
+section[id]{scroll-margin-top:3.5rem}
 h2{
   font-size:2rem; letter-spacing:.14em; color:var(--gold); margin-bottom:1.2rem;
   border-left:.35em solid var(--sand-dark); padding-left:.8em;
 }
+h3.sub{color:var(--sand); font-size:1.2rem; letter-spacing:.08em; margin:2rem 0 .8rem}
 .feats{display:grid; grid-template-columns:repeat(auto-fit,minmax(15rem,1fr)); gap:1.4rem; margin-top:1.6rem}
 .feat{background:#282019; border:1px solid #443629; border-radius:.7em; padding:1.4em 1.5em}
 .feat h3{color:var(--sand); font-size:1.15rem; margin-bottom:.4em; letter-spacing:.06em}
@@ -62,62 +73,173 @@ h2{
 .shots figure{background:#282019; border:1px solid #443629; border-radius:.7em; overflow:hidden}
 .shots img{width:100%; display:block; aspect-ratio:16/9; object-fit:cover}
 .shots figcaption{padding:.7em 1em; font-size:.9rem; color:#cbb997}
-.dl{background:#282019; border:1px solid #443629; border-radius:.9em; padding:2.4rem; margin-top:1.6rem; text-align:center}
-.dl .note{font-size:.9rem; color:#a08c6a; margin-top:1.2rem}
+.keys{width:100%; border-collapse:collapse; margin-top:1rem; font-size:.95rem}
+.keys th,.keys td{padding:.65em .9em; border-bottom:1px solid #3a2f24; text-align:left}
+.keys th{color:var(--sand); font-weight:700; letter-spacing:.06em; background:#241d17}
+.keys td:first-child{white-space:nowrap; color:var(--gold); font-weight:700; width:34%}
+.two{display:grid; grid-template-columns:repeat(auto-fit,minmax(19rem,1fr)); gap:1.4rem; margin-top:1.2rem}
+.card{background:#282019; border:1px solid #443629; border-radius:.7em; padding:1.3em 1.5em}
+.card h4{color:var(--sand); letter-spacing:.08em; margin-bottom:.35em}
+.card p,.card li{color:#cbb997; font-size:.94rem}
+.card ul{padding-left:1.2em}
+.dl{background:#282019; border:1px solid #443629; border-radius:.9em; padding:2.2rem; margin-top:1.6rem; text-align:center}
+.dl .row{display:flex; flex-wrap:wrap; gap:1rem; justify-content:center; margin:.9rem 0 1.3rem}
+.dl .size{display:block; font-size:.78rem; opacity:.8; font-weight:500; letter-spacing:.04em}
+.dl .note{font-size:.9rem; color:#a08c6a; text-align:left; max-width:46rem; margin:.5rem auto 0}
+ul.plain{padding-left:1.2em; color:#cbb997}
+ul.plain li{margin:.25em 0}
 footer{
-  margin-top:6rem; padding:2.6rem 6vw 3rem; text-align:center;
+  margin-top:5rem; padding:2.6rem 6vw 3rem; text-align:center;
   border-top:1px solid #3a3025; color:#8a7a5e; font-size:.9rem;
 }
 footer a{color:var(--sand)}
+@media (max-width:640px){
+  nav{gap:1rem; font-size:.82rem; overflow-x:auto; justify-content:flex-start}
+  .btn{font-size:.98rem; padding:.85em 1.6em}
+}
 </style>
 </head>
 <body>
 
+<nav>
+  <a href="#features">特色</a>
+  <a href="#shots">截圖</a>
+  <a href="#howto">玩法與按鍵</a>
+  <a href="#world">世界與任務</a>
+  <a href="#download">下載</a>
+</nav>
+
 <div class="hero">
   <h1>聖戰遺蹟</h1>
   <p class="sub">War RPG Slice</p>
-  <p class="tag">一座被廢墟環繞的古代競技場，骷髏軍團佔據了聖物。<br>
-  扮演騎士，以近戰斬擊、火焰法術與時機翻避突入重圍。</p>
+  <p class="tag">四個區域的古代遺蹟，骷髏軍團盤據其中。<br>
+  扮演騎士，接受任務、與七位居民對話，<br>
+  以近戰斬擊、火焰法術與時機翻滾殺出血路。</p>
   <div class="btns">
-    <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.1.0/WarRPGSlice.dmg">下載 DMG（macOS）</a>
-    <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.1.0">所有下載</a>
+    <a class="btn btn-primary" href="#download">下載 v0.2.0（macOS＋Android）</a>
+    <a class="btn btn-ghost" href="#howto">怎麼玩</a>
   </div>
 </div>
 
-<section>
+<section id="features">
   <h2>遊戲特色</h2>
   <div class="feats">
-    <div class="feat"><h3>三招式戰鬥</h3><p>近戰斬擊、火焰法術、無敵翻避——以時機判斷為核心的轻量動作系統。</p></div>
-    <div class="feat"><h3>兩種魔物 AI</h3><p>近戰骷髏群起圍攻、遠程法師火球包夾，外加骷髏王 BOSS 戰。</p></div>
-    <div class="feat"><h3>聖物競技場</h3><p>一張可自由漫遊的戰場，奪回三件聖物開啟競技之門。</p></div>
-    <div class="feat"><h3>存檔與結算</h3><p>完整的存檔／讀檔、設定選單與勝負結算畫面。</p></div>
+    <div class="feat"><h3>四區遺蹟世界</h3><p>聖淵競技場、城門外圍、地下墓穴、祭壇高地——以城門與傳送門連通，各區 72×72 公尺可自由探索。</p></div>
+    <div class="feat"><h3>七個任務</h3><p>主線「城門的警報 → 爐火的代價 → 聖戰的終局」與四條支線，HUD 任務追蹤、接取／交付與存檔往返。</p></div>
+    <div class="feat"><h3>七位 NPC 與對話</h3><p>鐵匠、商人、衛兵、村長、學者、孤兒、隱士——打字機對白與選項分支，從對話中接任務、聽世界。</p></div>
+    <div class="feat"><h3>戰鬥與翻滾</h3><p>左鍵斬擊、E 火球、空白鍵無敵翻滾（耗魔）；骷髏戰士、骷髏法師與骷髏王 BOSS（衝鋒、怒吼、召喚、狂暴）。</p></div>
+    <div class="feat"><h3>原生物件＋觸控</h3><p>macOS 鍵鼠操作；Android 提供虛擬搖桿與觸控按鈕（斬擊／火球／翻滾／交談／暫停）。</p></div>
+    <div class="feat"><h3>存檔與設定</h3><p>存檔／讀檔（含所在區域與任務進度）、音量與靈敏度設定、勝負結算畫面。</p></div>
   </div>
 </section>
 
-<section>
+<section id="shots">
   <h2>遊戲截圖</h2>
   <div class="shots">
-    <figure><img src="img/screenshot_boss_slam.png" alt="BOSS 衝鋒定格" loading="lazy"><figcaption>競技之王向騎士發起衝鋒</figcaption></figure>
-    <figure><img src="img/screenshot_base.png" alt="騎士與遺蹟戰場" loading="lazy"><figcaption>騎士踏入骷髏盤據的遺蹟</figcaption></figure>
-    <figure><img src="img/screenshot_mages.png" alt="法師包夾與火球" loading="lazy"><figcaption>法師的火球劃過戰場</figcaption></figure>
-    <figure><img src="img/screenshot_dodge.png" alt="翻滾塵爆" loading="lazy"><figcaption>無敵翻避——塵爆中穿越火網</figcaption></figure>
+    <figure><img src="img/region-1-arena.jpg" alt="聖淵競技場" loading="lazy"><figcaption>聖淵競技場——骷髏盤據的起點</figcaption></figure>
+    <figure><img src="img/region-2-outskirts.jpg" alt="城門外圍" loading="lazy"><figcaption>城門外圍——守在門前的騎士與魔物</figcaption></figure>
+    <figure><img src="img/region-3-catacomb.jpg" alt="地下墓穴" loading="lazy"><figcaption>地下墓穴——石牆迴廊與深處的祭壇</figcaption></figure>
+    <figure><img src="img/region-4-highlands.jpg" alt="祭壇高地" loading="lazy"><figcaption>祭壇高地——決戰之地</figcaption></figure>
+    <figure><img src="img/dialog-accept.jpg" alt="與 NPC 對話接任務" loading="lazy"><figcaption>與衛兵對話、接取任務</figcaption></figure>
+    <figure><img src="img/dialog-turnin.jpg" alt="任務交付對話" loading="lazy"><figcaption>對話選項與任務回報</figcaption></figure>
+    <figure><img src="img/skill-cooldown.jpg" alt="技能冷卻與 HUD" loading="lazy"><figcaption>HUD：血量／魔力、技能冷卻與任務追蹤</figcaption></figure>
   </div>
 </section>
 
-<section>
+<section id="howto">
+  <h2>玩法說明</h2>
+  <h3 class="sub">操作方式（macOS 鍵鼠）</h3>
+  <table class="keys">
+    <tr><th>按鍵</th><th>動作</th></tr>
+    <tr><td>W A S D</td><td>移動</td></tr>
+    <tr><td>Shift</td><td>奔跑</td></tr>
+    <tr><td>滑鼠移動</td><td>轉動視角</td></tr>
+    <tr><td>滑鼠左鍵</td><td>斬擊（近戰）</td></tr>
+    <tr><td>E</td><td>火球（消耗魔力，有冷卻）</td></tr>
+    <tr><td>空白鍵</td><td>翻滾閃避（短暫無敵，消耗魔力）</td></tr>
+    <tr><td>F</td><td>互動／對話（靠近 NPC 或可互動設施）</td></tr>
+    <tr><td>Esc</td><td>暫停選單／設定</td></tr>
+  </table>
+
+  <h3 class="sub">手機觸控操作（Android）</h3>
+  <ul class="plain">
+    <li>畫面左下：虛擬搖桿移動。</li>
+    <li>畫面右下：按鈕「斬擊」「火球」「翻滾」「交談」「II（暫停）」；拖曳螢幕右半部轉動視角。</li>
+    <li>桌機不會顯示觸控按鈕，兩者同一個建置。</li>
+  </ul>
+
+  <h3 class="sub">勝負條件</h3>
+  <div class="two">
+    <div class="card"><h4>勝利</h4><p>跟隨 HUD 任務追蹤推進主線，擊敗骷髏王、完成「聖戰的終局」即通關，進入結算畫面。</p></div>
+    <div class="card"><h4>失敗</h4><p>HP 歸零即倒地失敗；可讀取最近的存檔重新挑戰。翻滾的無敵幀與魔力管理是活命關鍵。</p></div>
+  </div>
+
+  <h3 class="sub">遊戲流程</h3>
+  <ul class="plain">
+    <li>主選單 →「新遊戲」或「繼續」，經過渡畫面進入聖淵競技場。</li>
+    <li>靠近 NPC 按 F（手機按「交談」）開啟對話；有選項時點選即可接取／回報任務。</li>
+    <li>走過傳送門可前往其他區域（城門外圍、地下墓穴、祭壇高地），HUD 左上顯示所在區域。</li>
+    <li>擊敗敵人可推進任務目標；Esc 開啟暫停選單可存檔／讀檔、調整音量與靈敏度。</li>
+  </ul>
+</section>
+
+<section id="world">
+  <h2>世界與任務</h2>
+  <div class="two">
+    <div class="card"><h4>四個區域</h4>
+      <ul>
+        <li>聖淵競技場——起始區域，骷髏競技場</li>
+        <li>城門外圍——城門與外圍廢墟，衛兵駐守</li>
+        <li>地下墓穴——石牆迴廊與墓穴深處</li>
+        <li>祭壇高地——通往決戰的高地祭壇</li>
+      </ul>
+    </div>
+    <div class="card"><h4>七個任務</h4>
+      <ul>
+        <li>主線：城門的警報 → 爐火的代價 → 聖戰的終局</li>
+        <li>支線：貨商的掛飾、孤兒的遺物、隱士的託付、學者的考證</li>
+      </ul>
+    </div>
+    <div class="card"><h4>七位居民</h4>
+      <p>鐵匠、商人、衛兵、村長、學者、孤兒、隱士——各有對白與分支選項，任務由他們交付與結算。</p>
+    </div>
+    <div class="card"><h4>開發中（v0.2.0 尚未包含）</h4>
+      <p>裝備與背包、商店經濟、等級成長、更多技能與敵人種類、小地圖、多人連線——將在後續版本加入，詳見下載區的已知問題。</p>
+    </div>
+  </div>
+</section>
+
+<section id="download">
   <h2>下載</h2>
   <div class="dl">
-    <p>垂直切片 v0.1.0｜macOS（Apple Silicon）｜免費</p>
-    <div class="btns">
-      <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.1.0/WarRPGSlice.dmg">WarRPGSlice.dmg（102 MB）</a>
-      <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.1.0/WarRPG.zip">WarRPG.zip（97 MB）</a>
+    <p>垂直切片 <strong>v0.2.0</strong>｜免費｜macOS（Apple Silicon／Intel）＋ Android APK</p>
+    <div class="row">
+      <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPGSlice.dmg">macOS DMG<span class="size">WarRPGSlice.dmg · 約 101 MB</span></a>
+      <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPG.zip">macOS ZIP<span class="size">WarRPG.zip · 約 99 MB</span></a>
+      <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPGSlice.apk">Android APK<span class="size">WarRPGSlice.apk · 約 73 MB</span></a>
     </div>
-    <p class="note">本機建置未簽章：首次開啟請對 App 按右鍵 →「開來」→「仍要開啟」。</p>
+    <p class="note"><strong>macOS：</strong>需 macOS 11 以上。本機建置未公證，首次開啟請對 App 按右鍵 →「開來」→「仍要開啟」；或終端機執行 <code>xattr -dr com.apple.quarantine /Applications/WarRPG.app</code>。</p>
+    <p class="note"><strong>Android：</strong>需 Android 8 以上（建議 13+）。APK 為 debug 簽章、未上架商店，安裝時請允許「安裝未知的應用程式」。平板與手機皆支援觸控操作。</p>
+    <p class="note"><strong>所有版本（GitHub Releases）：</strong><a href="https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.2.0" style="color:var(--gold)">v0.2.0 版本頁</a></p>
   </div>
+
+  <h3 class="sub">已知問題</h3>
+  <ul class="plain">
+    <li>v0.2.0 尚未包含：裝備與背包、金幣商店、等級成長、第 4 個以上技能、更多敵人種類與第二名 BOSS、小地圖、多人連線（開發中）。</li>
+    <li>APK 為 debug 簽章（可安裝，非商店發佈版）；觸控操作需在裝置上實測確認手感。</li>
+    <li>macOS 版未做公證，需以右鍵「開來」啟動。</li>
+    <li>部分程序化區域的遮蔽物與地形細節仍在打磨；效能與畫面以垂直切片為準。</li>
+  </ul>
+
+  <h3 class="sub">素材授權摘要</h3>
+  <ul class="plain">
+    <li>3D 素材：KayKit Adventure 系列等 CC0 素材，原授權檔隨附於專案 <code>assets/licenses/</code>。</li>
+    <li>完整清單見專案 <code>CREDITS_LICENSES.md</code>；字型依原授權（OFL 等）使用。</li>
+  </ul>
 </section>
 
 <footer>
-  聖戰遺蹟 War RPG Slice｜Godot 4.8 製作｜
+  聖戰遺蹟 War RPG Slice v0.2.0｜Godot 4.8 製作｜
   <a href="https://github.com/penink-WH/war-rpg-slice">GitHub</a>｜
   素材授權見專案 CREDITS_LICENSES.md
 </footer>

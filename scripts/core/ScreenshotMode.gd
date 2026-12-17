@@ -113,6 +113,8 @@ var _clean_near := false
 var _region_shot := false
 var _rs_step := 0
 var _rs_wait := 0
+var _rs_tick := 0
+var _rs_switch_sent := false
 var _rs_npc: Node3D = null
 var _rs_ds: Node = null
 ## 巡拍借位前的區域根原位（拍完還原，防哨兵補放玩家錯位）
@@ -120,12 +122,21 @@ var _rs_orig_pos := Vector3.ZERO
 
 func _enter_tree() -> void:
 	var args := OS.get_cmdline_user_args()
-	if _dir == "" and not ("--shots-dir" in args):
+	# 旗標先行解析：啟動閘門要看 region 旗標（引擎層參數只有
+	# Engine.has_cmdline_arg 看得到，必須先解析 user args 才能合併判斷）
+	for i in args.size():
+		if args[i] == "--shots-dir" and i + 1 < args.size():
+			_dir = args[i + 1]
+		elif args[i] == "--region-shots":
+			# iter-38 驗收用：四區巡拍（區借位到原點＋釘機）＋對話派工／
+			# 交付／HUD 任務追蹤＋技能冷卻＋BOSS 構圖。與 --hide-hud 互斥
+			_region_shot = true
+	if _dir == "" and not _region_shot:
 		# ★ --script 測試模式（無 --shots-dir）從不啟動截圖態，也不能掛
 		# node_added 攔截：won_boundary_probe 在 _initialize 同步 add_child，
 		# 本 autoload 的一次性攔截會扣掉 probe 自己的第一顆 node_added，
 		# 選單背景永远建不起來（iter-38 踩雷：WONBOUND timeout phase=0）。
-		# 旗標解析排在前面：headless 下就算誤帶旗標也只是 set_process(false)
+		# 引擎層參數用 get_cmdline_raw_arguments（4.8 無 Engine.has_cmdline_arg）
 		set_process(false)
 		return
 	if "--hide-hud" in args:
@@ -187,6 +198,9 @@ func _enter_tree() -> void:
 				# iter-27 驗收用：ft 局開關全同（釘場心＋凍兩怪＋釘機），
 				# 差異只在玩家壓殘血＋不摻傷害攻擊，讓正式脫戰回血自己出綠字
 				_heal_shot = true
+	if _dir == "" and _region_shot:
+		# 巡拍模式不需要 --shots-dir 預設值以外的防呆：直接給預設目錄
+		_dir = "user://rs-shots"
 	if _dir == "":
 		set_process(false)
 		return
@@ -202,6 +216,10 @@ func _enter_tree() -> void:
 	# 那會讓 Main 的協程在已移出樹的節點上繼續跑（HUD/相機漏進選單畫面）。
 	# 改成等首幀（Main 完整就緒）後再切。
 	get_tree().node_added.connect(_on_root_ready, CONNECT_ONE_SHOT)
+	if _region_shot:
+		# 巡拍同步點火（不等 node_added，見 _start_region_sweep 註解）：
+		# 狀態機第一步就是 switch_to_start，與選單協程無關
+		_start_region_sweep()
 
 
 func _on_root_ready(_n: Node) -> void:
@@ -634,12 +652,70 @@ func _slam_tick() -> void:
 
 ## 截圖模式主迴圈（每幀）。★ 所有 slam 時序一律非協程：實測節流背景視窗
 ## 裡協程 await 永不復甦（卡 17000 幀根因），擺位→截圖→退出全走幀旗標接力。
+## iter-38 四區巡拍＋任務／技能／BOSS 特寫狀態機 ──
+## ★ 啟動改同步（_enter_tree 直接點火）：實測踩雷——掛 get_tree().node_added
+## 等首幀再切，在真實渲染下autoload 進樹時首顆 node_added 已被引擎 boot 消耗，
+## 攔截永不觸發，巡拍整場不啟動。巡拍不需要等 Main 完整就緒（正牌
+## autoload 進樹即點火）
+func _start_region_sweep() -> void:
+	# ★ 巡拍自走首場 Main，完全繞開選單→進遊戲時序。把通用截圖鏈的旗標
+	# 全鎖掉：實測踩雷——_menu_done/_in_game 在 f=90/f=180 被資訊態點燃，
+	# 環繞截圖路徑（shot_1..3）每 70 幀搶相機＋最後 get_tree().quit()，
+	# 整條巡拍在第 3 張就被連根掐死
+	_menu_done = true
+	_menu_shot_frame = 1 << 40
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if get_tree().is_connected("node_added", _on_root_ready):
+		# ★ 斷掉通用截圖的 node_added 攔截：它把首顆 node_added 當 Main 並
+		# change_scene 回選單，實測把巡拍換進的 catacomb/highlands 區打回
+		# 選單場景（region-3/4 拍出選單拱門）
+		get_tree().disconnect("node_added", _on_root_ready)
+	_rs_step = 1
+	_rs_step_stage = 0
+	# 首場玩家出生就開戰，AI 會把玩家打死干擾釘機——結算態全壓住；
+	# 巡拍從頭到尾不靠帳務，最後一步關旗標後程序照常
+	GameManager.state = GameManager.AppState.MENU
+	print("[rs] region sweep armed, shots_dir=", _dir)
+
+
 func _process(_delta: float) -> void:
 	# ★ headless --script 測試模式下本 autoload 預設不該干預：它會把遊戲換到
 	# 主選單再截圖，與測試腳本自己的場景控制互搶（實測 save_test 被切去
 	# 選單+協程鏈崩死）。只有帶 --shots-dir 的截圖模式才啟動；另外用
 	# OS.has_feature("headless") 雙重防呆（截圖模式從不跑 headless——
-	# headless 沒有可截的畫面）
+	# headless 沒有可截的畫面）。
+	# ★ 但巡拍模式（_region_shot）必須排在 headless 防呆之前：它自己的
+	# 防呆是「沒 --shots-dir 就 set_process(false)」（_enter_tree），
+	# 排後面會在 --script 誤帶旗標時照樣飛（iter-38 踩雷：巡拍協程在
+	# dummy renderer 下 await 卡死，把同 run 的截圖鏈全滅）
+	if _region_shot:
+		# ★ 巡拍全程釘視窗尺寸。★ 容差 64px：macOS 視窗 contentMinSize
+		# 內縮，size 釘不到精確 1080（實測停 1920×1018），精確比對會每幀
+		# 重設→渲染器每幀重建→整條巡拍死迴圈 0 存檔（iter-38 連踩兩次）。
+		# 最終 1920×1080 由存檔前 img.resize 兜底
+		var wr := get_window()
+		if wr != null and (absi(wr.size.x - 1920) > 64 or absi(wr.size.y - 1080) > 64):
+			wr.size = Vector2i(1920, 1080)
+		_frames += 1
+		if _rs_nailed and _rs_step > 0:
+			# ★ 巡拍全程每幀重釘（不只 snap 等待期）：換場協程、CameraRig、
+			# 物理隨時把機位與借位搬回去，等待期才釘會來不及穩 25 幀
+			_rs_renail()
+		_region_tick()
+		_rs_snap_pump()
+		_rs_quit_guard()
+		if _rs_step > 0 and _rs_step_stage == 1 and _rs_tick > 0 and _rs_tick % 45 == 0:
+			var _d := _rs_director()
+			print("[rs] step=", _rs_step, " tick=", _rs_tick,
+				" cur=", (String(_d.get("current_id")) if _d != null else "no-dir"),
+				" pend=", _rs_snap_pending)
+		# 存檔前最後一刻再釘一次：本幀 backbuffer 就是這個機位。
+		# ★ 不再碰視窗尺寸——無容差精確比對讓 macOS 的 1920×1018 每幀
+		# 重設視窗、渲染器每幀重建，backbuffer 永遠不就緒：region-4 卡
+		# pending 連踩 3 輪。尺寸靠開頭容差 64px 釘法＋存檔前 resize 兜底
+		if _rs_snap_pending != "":
+			_rs_renail()
+		return
 	if OS.has_feature("headless"):
 		set_process(false)
 		return
@@ -674,9 +750,14 @@ func _process(_delta: float) -> void:
 			var ctr := _roar_ring_center()
 			_roar_cam.global_position = ctr + Vector3(0.0, 4.2, 6.5)
 			_roar_cam.look_at(ctr + Vector3(0.0, 0.3, 0.0), Vector3.UP)
-	if _region_shot:
-		_region_tick()
-		return
+	# ★ 巡拍的機位重釘與截圖全部在 _process 的 _region_shot 分支完成。
+	# 這裡過去曾殘留一段巡拍程式碼：無容差比對視窗尺寸（macOS 釘不到
+	# 精確 1080，實測停 1920×1018）→ 每幀重設視窗、渲染器每幀重建，
+	# backbuffer 永遠不就緒 → region-4 卡 pending 連踩 3 輪
+	# ★ 巡拍等待期每幀重釘機位（借位＋相機都被 CameraRig/物理隨時搬）：
+	# 不重釘的話 snap pump 存的是被跟鏡搬回去的機位（實測拍成贴臉／全黑）
+	if _rs_nailed and _rs_step > 0 and not _region_shot:
+		_rs_renail()
 	if _roar_wait > 0 or _roar_fired:
 		# 怒吼等待期／觸發後每幀幾件事（觸發後仍要跑：壓 AI、清嘍囉、
 		# 搬 RingFx 到構圖中心，全部在截圖前持續執行）：
@@ -1660,15 +1741,16 @@ func _roar_finish() -> void:
 func _region_tick() -> void:
 	match _rs_step:
 		1:
-			_rs_start_region(&"arena", "region-1-arena.png")
+			# BOSS 恆在 arena（WorldDirector.boss_region 契約）：步 1 就在 arena 拍
+			_rs_boss_arena()
 		2:
-			_rs_start_region(&"outskirts", "region-2-outskirts.png")
+			_rs_start_region(&"arena", "region-1-arena.png")
 		3:
-			_rs_start_region(&"catacomb", "region-3-catacomb.png")
+			_rs_start_region(&"outskirts", "region-2-outskirts.png")
 		4:
-			_rs_start_region(&"highlands", "region-4-highlands.png")
+			_rs_start_region(&"catacomb", "region-3-catacomb.png")
 		5:
-			_rs_dialog_accept()  # BOSS 特寫改排最後一步（步 10，見下）
+			_rs_start_region(&"highlands", "region-4-highlands.png")
 		6:
 			_rs_dialog_accept()
 		7:
@@ -1678,57 +1760,146 @@ func _region_tick() -> void:
 		9:
 			_rs_skill_cooldown()
 		10:
-			_rs_boss_in_highlands()
-		11:
-			_region_shot = false
+			# 收尾：等兩條佇列都清乾淨再關旗，否則退出時最後一張丟檔
+			if _rs_region_pending == "" and _rs_snap_pending == "":
+				_region_shot = false
 		_:
 			pass
 
 
 ## 區巡拍單步：先換區（非同步），等拼場後借位＋釘機，再下一幀截圖
+## ★ 步內計時用渲染幀計數 _rs_tick（不用全域 _frames：它是跨步累積值，
+## 第一步之後每一幀都「已過期」，實測踩雷整條巡拍飛完 0 截圖）
+## 補光：場景 ambient 0.65 加上 mostly 點光，釘外圍大景機位拍到的多是
+## 沒燈照的角落（實測 BOSS 步全黑）。巡拍期間把 ambient 拉高＋補一盞
+## 方向光，讓所有區步都拍到明亮全景
+func _rs_boost_light() -> void:
+	var sc := get_tree().current_scene
+	if sc == null:
+		return
+	# ★ 首場 Main 根本沒有 WorldEnvironment（實測踩雷：find_children 掃
+	# 整個 current_scene 都找不到，補光全部靜默失效）。另外換區重建時
+	# Region 自帶的 WE 可能關在子樹裡，扫不到也改不到 → 不管有沒有掃到，
+	# 一律自建一盞掛在 Main 直下（多個 WE 時 Godot 取渲染最近的，自建
+	# 這份保證巡拍全程有光）
+	var boosted := false
+	for we in sc.find_children("WorldEnvironment", "", true, false):
+		var we3 := we as WorldEnvironment
+		if we3 != null and we3.environment != null:
+			we3.environment.ambient_light_source = 2
+			we3.environment.ambient_light_color = Color(0.85, 0.8, 0.7)
+			we3.environment.ambient_light_energy = 1.6
+			boosted = true
+	if _rs_env_host == null or not is_instance_valid(_rs_env_host):
+		_rs_env_host = WorldEnvironment.new()
+		var env := Environment.new()
+		env.background_mode = 3  # BG_COLOR
+		env.background_color = Color(0.12, 0.1, 0.09)
+		env.ambient_light_source = 2  # COLOR
+		env.ambient_light_color = Color(1.0, 0.95, 0.85)
+		env.ambient_light_energy = 3.0
+		env.tonemap_mode = 1  # REINHARD（高 energy 下比 FILMIC 亮得多）
+		env.diffuse_light_energy = 2.0
+		env.specular_light_energy = 2.0
+		_rs_env_host.environment = env
+		# ★ 掛在相机父節點層級：WorldEnvironment 只影響其所在 World 的
+		# 節點子樹，掛根下可能覆蓋不到 RegionHost 子樹（實測自建 WE
+		# 仍不亮）。掛到場景裡第一個 Camera3D 的父節點旁最穩
+		var cam := get_viewport().get_camera_3d()
+		var host: Node = cam.get_parent() if cam != null else sc
+		host.add_child(_rs_env_host)
+	# 場景自己的 Sun（World.tscn 節點名 "Sun"）一并拉亮
+	for sun in sc.find_children("", "DirectionalLight3D", true, false):
+		var s := sun as DirectionalLight3D
+		if s != null:
+			s.light_energy = 1.8
+			s.visible = true
+	if _rs_sun == null or not is_instance_valid(_rs_sun):
+		_rs_sun = DirectionalLight3D.new()
+		sc.add_child(_rs_sun)
+	_rs_sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
+	_rs_sun.light_energy = 1.6
+	_rs_sun.visible = true
+	# 巡拍補光點光（BOSS 特寫與區大景共用）
+	if _rs_fill == null or not is_instance_valid(_rs_fill):
+		_rs_fill = OmniLight3D.new()
+		_rs_fill.omni_range = 30.0
+		_rs_fill.omni_attenuation = 0.6
+		_rs_fill.light_energy = 3.0
+		sc.add_child(_rs_fill)
+	_rs_fill.global_position = Vector3(4.0, 9.0, 8.0)
+
 func _rs_start_region(rid: StringName, file: String) -> void:
 	if _rs_step_stage == 0:
 		var dir := _rs_director()
 		if dir == null:
-			_rs_step += 1
-			_rs_step_stage = 0
+			# 場景未就緒：等（不推進！飛步會把整條巡拍 0 截圖飛完）
 			return
+		_rs_boost_light()
 		if String(dir.get("current_id")) != String(rid):
-			# 尚未換場（或非同步協程未排程）：發換場指令，下一幀重進本步，
-			# 之後 current_id 已對，直接進等待段——絕不會重複發指令
-			dir.call("switch_to_start", rid)
+			# 尚未換場：發換場指令，下一幀重進本步。★ 冪等守衛：
+			# switch_to_start 是 await 協程且非同步旗標，重複呼叫會互搶
+			if not _rs_switch_sent:
+				_rs_switch_sent = true
+				dir.call("switch_to_start", rid)
+			return
+		_rs_switch_sent = false
+		if _rs_snap_pending != "" or _rs_region_pending != "":
+			# ★ 上一張還卡在 pump（例如步 1 的 BOSS 圖被對話 paused 拖住），
+			# 原地等，不覆寫 _rs_file。實測踩雷：region-4 的檔名被步 6 的
+			# open_dialogue（paused）搶先寫進 pending，本區永遠拍不到
 			return
 		_rs_file = file
 		_rs_wait = 90
+		_rs_tick = 0
 		_rs_step_stage = 1
 		return
-	# 拼場完成：借位到原點（RegionBuilder 以原點為中心，原點外是虚空）
-	if _rs_wait > 0:
-		_rs_wait -= 1
+		# 拼場完成：借位到原點（RegionBuilder 以原點為中心，原點外是虚空）
+	_rs_tick += 1
+	_rs_boost_light()
+	if _rs_step_stage == 1:
+		if _rs_tick < 90:
+			return
+		var dir := _rs_director()
+		if dir == null:
+			return
+		_rs_shift = Vector3.ZERO - dir.call("entry_point_for", StringName(_rs_file_region()))
+		dir.call("debug_shift_region", _rs_shift)
+		# 大景機位（借位後區中心≈原點）。★ outskirts spawn 就在原點：機位
+		# 壓太低會卡進玩家身體拍成貼臉（實測）。統一 y=10、後退 22m 俯角
+		_rs_nail_cam(Vector3(0.0, 10.0, 22.0), Vector3(0.0, 0.5, 0.0))
+		_rs_tick = 0
+		_rs_step_stage = 2
 		return
-	var dir := _rs_director()
-	if dir == null:
+	# 借位＋釘機已穩定：渲染幀截圖
+	if _rs_tick >= 25:
+		# ★ 排隊改用专属暫存 _rs_region_pending，不再直接寫 _rs_snap_pending。
+		# 實測連踩 4 輪的競態：本步 queue 完 region-4 就推進到步 6，對話步
+		# stage0 在同一个 _region_tick 內跑 open_dialogue（paused）後又用
+		# dialog-accept.png 覆寫 pending——region-4 名子被蓋掉，高地上面
+		# 的機位也再沒人釘（步 6 之後 pump 釘的是 dialog 機位）
+		if _rs_snap_pending != "" or _rs_region_pending != "":
+			_rs_renail()
+			return
+		_rs_region_pending = _rs_file
 		_rs_step += 1
 		_rs_step_stage = 0
-		return
-	dir.call("debug_shift_region", Vector3.ZERO - dir.call("entry_point_for", StringName(_rs_file_region())))
-	_rs_nail_cam(Vector3(0.0, 6.0, 14.0), Vector3(0.0, 1.5, 0.0))
-	_rs_wait = 25
-	_rs_step_stage = 2
-	return
-	# 借位＋釘機已穩定：渲染幀截圖
-	if _rs_wait > 0:
-		_rs_wait -= 1
-		if _rs_wait == 0:
-			_snap(_rs_file)
-			_rs_step += 1
-			_rs_step_stage = 0
-		return
+		print("[rs] snap queued: ", _rs_file)
 
 
 func _rs_step_stage_next() -> void:
 	_rs_step += 1
 	_rs_step_stage = 0
+
+
+func _rs_quit_guard() -> void:
+	# 保命閘：巡拍是逐幀同步狀態機、零 await，任何一步卡住就是無限 run。
+	# 正常 9 步在 ~5k 幀內跑完；12k 幀（實測約 7 分鐘）仍未到收尾步 10
+	# → 強制收尾退出，已存的圖照留
+	if _frames > 12000:
+		push_warning("[rs] quit-guard fired at frame %d, step %d" % [_frames, _rs_step])
+		_region_shot = false
+		get_tree().quit()
 
 
 func _rs_director() -> Node:
@@ -1746,7 +1917,35 @@ func _rs_file_region() -> String:
 	return "arena"
 
 
+var _rs_nailed := false
+var _rs_nail_pos := Vector3.ZERO
+var _rs_nail_look := Vector3.ZERO
+var _rs_shift := Vector3.ZERO
+
+
+func _rs_renail() -> void:
+	var dir := _rs_director()
+	if dir != null:
+		dir.call("debug_shift_region", _rs_shift)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var rig: Node = cam.get_parent()
+	if rig != null and String(rig.name) == "CameraRig":
+		rig.remove_child(cam)
+		get_tree().current_scene.add_child(cam)
+	cam.global_position = _rs_nail_pos
+	cam.look_at(_rs_nail_look, Vector3.UP)
+	# 跟隨機位補光：機位釘到哪、光就跟到哪。環境光線路實測進不了
+	# Menu 背景階段的 Main 場景，這條是唯一可靠的路
+	if _rs_fill != null and is_instance_valid(_rs_fill):
+		_rs_fill.global_position = _rs_nail_pos + Vector3(0.0, -1.0, 0.0)
+
+
 func _rs_nail_cam(pos: Vector3, look: Vector3) -> void:
+	_rs_nailed = true
+	_rs_nail_pos = pos
+	_rs_nail_look = look
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -1763,6 +1962,60 @@ func _rs_nail_cam(pos: Vector3, look: Vector3) -> void:
 var _rs_step_stage := 0
 var _rs_file := ""
 var _rs_cam: Camera3D = null
+## 暫存安全的延遲截圖：對話開啟時 get_tree().paused=true，_snap 協程 await
+## process_frame 永不觸發（實測卡死巡拍）。改由 _process 每幀手動渲染＋存檔
+var _rs_snap_pending := ""
+var _rs_snap_after := 0
+## 區大景步（2-5）的專屬排隊暫存：與對話/HUD 步共用的 _rs_snap_pending 隔開，
+## 消除「步 5 queue 完、同幀步 6 open_dialogue 覆寫檔名」的競態（實測連踩
+## 4 輪 region-4 獨缺）。pump 優先清這一支
+var _rs_region_pending := ""
+var _rs_sun: DirectionalLight3D = null
+var _rs_boss_light: OmniLight3D = null
+var _rs_fill: OmniLight3D = null
+var _rs_env_host: WorldEnvironment = null
+var _rs_snap_warned := false
+var _rs_snap_beat := 0
+var _rs_win_fix := 0
+
+
+## 巡拍專用同步截圖泵（在 _region_tick 之後每幀呼叫）
+func _rs_snap_pump() -> void:
+	# ★ 區大景專屬佇列優先（步 2-5 用 _rs_region_pending）。它的機位是
+	# 該區大景——佇列清掉之前，任何步都不准改機位/借位，所以先擋掉後面的
+	# 每幀重釘，避免 dialog/hud 步的釘機把 region-4 的機位蓋掉
+	if _rs_region_pending != "":
+		# ★ 等待期每幀補光：換區重建場景樹會把 boost 的 ambient 沖掉，
+		# 而 region 佇列優先分支不進下面的通用釘機路徑——之前沒釘機也沒
+		# 補光，存出來全黑（boss-arena 實測 100% 黑）
+		_rs_boost_light()
+		if _rs_nailed:
+			_rs_renail()
+		if _save_backbuffer(_rs_region_pending):
+			_rs_region_pending = ""
+		return
+	if _rs_snap_pending == "":
+		# ★ 空轉時把失敗旗回復，下張能再警告一次
+		_rs_snap_warned = false
+		return
+	_rs_snap_after -= 1
+	# 等待期每幀重釘：CameraRig/物理隨時可能把機位與借位搬回去
+	if _rs_nailed:
+		_rs_renail()
+	if _rs_snap_after > 0:
+		return
+	# 每 30 幀健康報（含被視窗尺寸卡住的現場狀態）——實測踩雷：pump
+	# 每幀靜默死迴圈，只能靠猜。報到就看得見死因
+	_rs_snap_beat += 1
+	if _rs_snap_beat % 30 == 1:
+		push_warning("[rs] snap beat: %s win=%s" % [
+			_rs_snap_pending, str(get_window().size)])
+	if _save_backbuffer(_rs_snap_pending):
+		_rs_snap_pending = ""
+	else:
+		_rs_snap_after = 1
+		if _rs_nailed:
+			_rs_renail()
 
 
 ## 派工對話截圖：Q1 AVAILABLE → open_dialogue → 快進全文 → 截
@@ -1776,36 +2029,53 @@ func _rs_dialog_accept() -> void:
 		return
 	if _rs_step_stage == 0:
 		var dir := _rs_director()
-		if dir != null and String(dir.get("current_id")) != "outskirts":
-			dir.call("switch_to_start", &"outskirts")
+		if dir == null:
 			return
+		if String(dir.get("current_id")) != "outskirts":
+			if not _rs_switch_sent:
+				_rs_switch_sent = true
+				dir.call("switch_to_start", &"outskirts")
+			return
+		_rs_switch_sent = false
 		var def: Resource = load("res://resources/npcs/GuardAldic.tres")
 		if not bool(qs.call("can_accept", "guard_watch")):
 			_rs_step += 1
 			_rs_step_stage = 0
 			return
+		# ★ 必須等區大景佇列清空再開對話：open_dialogue 會 get_tree().paused
+		# ＋釘對話機位，若 region-4 還排在 _rs_region_pending，機位被搶、
+		# 拍出來是 dialog 場景（實測 region-4 連踩 4 輪）
+		if _rs_region_pending != "":
+			return
 		if not bool(ds.call("open_dialogue", def)):
 			_rs_step += 1
 			_rs_step_stage = 0
 			return
-		# 對話開啟會暫停場景樹——截圖必須等真正渲染幀（_frames 由 _process
-		# 每渲染幀 +1，樹暫停不影響 CanvasLayer 的截圖狀態機自身執行）
-		_rs_wait = 4
-		_rs_step_stage = 1
+		# ★ 對話開啟 get_tree().paused=true。巡拍函式不能用協程 await
+		# process_frame（暫停下永不觸發→整條巡拍卡死，實測踩雷），改成
+		# 「釘旗標＋逐幀狀態機」：本 autoload PROCESS_MODE_ALWAYS 照跑
+		_rs_snap_pending = "dialog-accept.png"
+		_rs_snap_after = 2
+		_rs_tick = 0
+		_rs_step_stage = 2
 		return
-	if _rs_wait > 0:
-		_rs_wait -= 1
+	if _rs_step_stage == 1:
+		_rs_tick += 1
+		if _rs_tick < 6:
+			return
+		ds.set("_typed", 9999.0)
+		ds.set("_typing", false)
+		ds.call("_render_choices", true)
+		_rs_nail_dialog_cam()
+		_rs_snap_pending = "dialog-accept.png"
+		_rs_snap_after = 2
+		_rs_step_stage = 2
 		return
-	# 快進打字機：直接打斷 _typing（呼叫 ui_confirm 會推进節點，這裡只要
-	# 全文＋選項落地：呼叫內部函式不如把進度釘滿）
-	ds.set("_typed", 9999.0)
-	ds.set("_typing", false)
-	ds.call("_render_choices", true)
-	_rs_nail_dialog_cam()
-	_snap("dialog-accept.png")
-	ds.call("close_dialogue")
-	_rs_step += 1
-	_rs_step_stage = 0
+	# stage 2：等截圖協程落地（_snap_pending 清空）再收尾
+	if _rs_snap_pending == "":
+		ds.call("close_dialogue")
+		_rs_step += 1
+		_rs_step_stage = 0
 
 
 ## 交付對話截圖：Q3（殺 6 隻）打 COMPLETE → 鐵匠對話含交付選項
@@ -1818,6 +2088,9 @@ func _rs_dialog_turnin() -> void:
 		_rs_step_stage = 0
 		return
 	if _rs_step_stage == 0:
+		# 同 dialog_accept：等區大景佇列清空再碰對話（paused＋釘機互搶）
+		if _rs_region_pending != "":
+			return
 		var st: Dictionary = qs.get("state")
 		st["blacksmith_culling"] = {"stage": &"COMPLETE", "progress": 6, "turn_ins": 0}
 		var def: Resource = load("res://resources/npcs/BlacksmithBren.tres")
@@ -1825,20 +2098,27 @@ func _rs_dialog_turnin() -> void:
 			_rs_step += 1
 			_rs_step_stage = 0
 			return
-		_rs_wait = 4
-		_rs_step_stage = 1
+		_rs_snap_pending = "dialog-turnin.png"
+		_rs_snap_after = 2
+		_rs_tick = 0
+		_rs_step_stage = 2
 		return
-	if _rs_wait > 0:
-		_rs_wait -= 1
+	if _rs_step_stage == 1:
+		_rs_tick += 1
+		if _rs_tick < 6:
+			return
+		ds.set("_typed", 9999.0)
+		ds.set("_typing", false)
+		ds.call("_render_choices", true)
+		_rs_nail_dialog_cam()
+		_rs_snap_pending = "dialog-turnin.png"
+		_rs_snap_after = 2
+		_rs_step_stage = 2
 		return
-	ds.set("_typed", 9999.0)
-	ds.set("_typing", false)
-	ds.call("_render_choices", true)
-	_rs_nail_dialog_cam()
-	_snap("dialog-turnin.png")
-	ds.call("close_dialogue")
-	_rs_step += 1
-	_rs_step_stage = 0
+	if _rs_snap_pending == "":
+		ds.call("close_dialogue")
+		_rs_step += 1
+		_rs_step_stage = 0
 
 
 func _rs_nail_dialog_cam() -> void:
@@ -1848,83 +2128,123 @@ func _rs_nail_dialog_cam() -> void:
 
 ## HUD 任務追蹤截圖：2 條 ACTIVE（Q1 接了不交＋Q4 直接點火）
 func _rs_quest_hud() -> void:
-	var qs := get_node_or_null("/root/QuestSystem")
-	var sc := get_tree().current_scene
-	if qs != null and sc != null:
-		var st: Dictionary = qs.get("state")
-		st["guard_watch"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
-		st["orphan_heirloom"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
-	_rs_nail_cam(Vector3(0.0, 3.0, 9.0), Vector3(0.0, 1.4, 0.0))
-	_snap("hud-quests.png")
-	_rs_step += 1
-	_rs_step_stage = 0
+	if _rs_step_stage == 0:
+		var qs := get_node_or_null("/root/QuestSystem")
+		if qs != null:
+			var st: Dictionary = qs.get("state")
+			st["guard_watch"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
+			st["orphan_heirloom"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
+		_rs_nail_cam(Vector3(0.0, 3.0, 9.0), Vector3(0.0, 1.4, 0.0))
+		_rs_snap_pending = "hud-quests.png"
+		_rs_snap_after = 3
+		_rs_step_stage = 1
+		return
+	if _rs_snap_pending == "":
+		_rs_step += 1
+		_rs_step_stage = 0
 
 
 ## 技能冷卻截圖：放 fireball 後截 CD 條（try_cast 正牌路徑）
 func _rs_skill_cooldown() -> void:
-	var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D \
-		if get_tree().current_scene != null else null
-	if pl != null:
-		var ab: Resource = null
-		var abils: Array = pl.get("abilities")
-		if abils.size() > 0:
-			ab = abils[0]
-		if ab != null:
-			pl.set("mana", 10000.0)
-			pl.set("cooldowns", {})
-			pl.call("try_cast", ab)
-	_rs_nail_cam(Vector3(0.0, 2.4, 6.0), Vector3(0.0, 1.3, 0.0))
-	_snap("skill-cooldown.png")
-	_rs_step += 1
-	_rs_step_stage = 0
+	if _rs_step_stage == 0:
+		# ★ 先鎖 arena 區：實測踩雷——本步排在最後，前面走完對話/交付步
+		# 後場景已不在 arena，機位釘在原點對面拍出去是虚空（全黑）
+		var dir := _rs_director()
+		if dir == null:
+			return
+		if String(dir.get("current_id")) != "arena":
+			if not _rs_switch_sent:
+				_rs_switch_sent = true
+				dir.call("switch_to_start", &"arena")
+			return
+		_rs_switch_sent = false
+		_rs_boost_light()
+		# 換區拼場要等：等 60 幀再釘機截圖（實測踩雷：同幀釘機拍進拼場中）
+		_rs_tick = 0
+		_rs_step_stage = 1
+		return
+	if _rs_step_stage == 1:
+		_rs_tick += 1
+		_rs_boost_light()
+		if _rs_tick < 60:
+			return
+		var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D \
+			if get_tree().current_scene != null else null
+		if pl != null:
+			var ab: Resource = null
+			var abils: Array = pl.get("abilities")
+			if abils.size() > 0:
+				ab = abils[0]
+			if ab != null:
+				pl.set("mana", 10000.0)
+				pl.set("cooldowns", {})
+				pl.call("try_cast", ab)
+		_rs_nail_cam(Vector3(0.0, 2.4, 6.0), Vector3(0.0, 1.3, 0.0))
+		_rs_snap_pending = "skill-cooldown.png"
+		_rs_snap_after = 3
+		_rs_step_stage = 2
+		return
+	if _rs_snap_pending == "":
+		_rs_step += 1
+		_rs_step_stage = 0
 
 
 ## BOSS 構圖：arena 決戰區本局的 BoneWarlord 釘場拍特寫（BOSS 恆在 arena，
 ## 見 WorldDirector.boss_region 契約）。同 slam 截圖的路數：凍結物理＋
 ## 只搬渲染根 ModelHost，玩家釘在對面構圖位
-func _rs_boss_in_highlands() -> void:
+func _rs_boss_arena() -> void:
 	if _rs_step_stage == 0:
-		_rs_file = "boss-highlands.png"
-		_rs_wait = 15
+		_rs_boost_light()
+		_rs_file = "boss-arena.png"
+		_rs_tick = 0
 		_rs_step_stage = 1
 		return
-	if _rs_step_stage == 2:
-		if _rs_wait > 0:
-			_rs_wait -= 1
-			return
+	_rs_tick += 1
+	_rs_boost_light()
+	if _rs_tick < 10:
+		return
+	# ★ 玩家血每幀釘高：巡拍是 MENU 態但 AI 照打，玩家三秒暴死→結算面板
+	# 蓋住整張 BOSS 特寫（實測全黑）
+	var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D \
+		if get_tree().current_scene != null else null
+	if pl != null:
+		pl.set("hp", 1.0e9)
+		pl.global_position = Vector3(1.2, 0.1, 7.0)
 	var boss: Node = get_tree().get_first_node_in_group("boss_warlord")
 	if boss != null and boss is Node3D:
 		var b := boss as Node3D
-		b.freeze = true
+		if _rs_tick == 10:
+			# 一次性：關 BOSS AI（set_physics_process 關 MonsterAI）
+			b.set_physics_process(false)
+		# 每幀釘回場心＋渲染根擺位（物理/動畫隨時搬）
+		b.global_position = Vector3(0.0, 0.0, 0.0)
 		var mh: Node3D = b.get_node_or_null("ModelHost") as Node3D
 		if mh != null:
 			mh.global_position = Vector3(0.0, 0.0, 3.0)
 			mh.rotation = Vector3.ZERO
-			mh.rotation.y = PI
-	var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D \
-		if get_tree().current_scene != null else null
-	if pl != null:
-		pl.global_position = Vector3(1.2, 0.1, 7.0)
-	_rs_nail_cam(Vector3(2.6, 2.0, 10.5), Vector3(0.0, 1.6, 3.0))
-	if _rs_step_stage == 2:
-		if _rs_wait > 0:
-			# 凍結＋搬位後再穩幾幀（動畫/陰影落地）：每幀重釘防 AI/物理把
-			# ModelHost 或面向搬走，倒數到 0 才截
-			_rs_wait -= 1
-			if boss != null and boss is Node3D:
-				var b2 := boss as Node3D
-				b2.freeze = true
-				var mh2: Node3D = b2.get_node_or_null("ModelHost") as Node3D
-				if mh2 != null:
-					mh2.global_position = Vector3(0.0, 0.0, 3.0)
-					mh2.rotation = Vector3.ZERO
-					mh2.rotation.y = PI
-			_rs_nail_cam(Vector3(2.6, 2.0, 10.5), Vector3(0.0, 1.6, 3.0))
-			if _rs_wait == 0:
-				_snap("boss-highlands.png")
-				_rs_step += 1
-				_rs_step_stage = 0
-			return
+	# 實測拍出來是後腦勺：ModelHost 原本 rotation.y=PI 才是面朝相機，
+	# 归零等於把背轉向鏡頭——保持原旋轉（下方機位已在 -z 側雙重保險）
+	# 實測踩五輪：本步是 Menu 背景階段的 Main——Region 的 Sun 與
+	# WorldEnvironment 根本還沒進樹，環境光與補光全部靜默失效，
+	# 拍出來就是背景階段的暗景（跟環境光 energy 調到 3.0 都沒關係）。
+	# → 放棄補齊環境，直接把存檔前的 backbuffer 提亮（見 _save_backbuffer
+	# 的 _rs_brighten 旗）。構圖保持看臉機位
+	# ★ 機位繞到 BOSS 正面。實測踩四輪：後 17m 拍成後腦勺
+	# （ModelHost rotation.y=PI → BOSS 面朝 +z 是背；相機改到 -z 側看臉）
+	_rs_nail_cam(Vector3(-2.0, 3.0, -9.0), Vector3(0.0, 2.2, 2.5))
+	if _rs_tick >= 35:
+		# ★ 改走 region 專屬佇列。實測連踩兩輪全黑：本函式每幀釘機靠
+		# stage>0 條件，queue 完 stage 歸零 → 等待期沒人釘機，
+		# CameraRig/物理把相機搬走 → backbuffer 拍成 94% 黑
+		# ★ 改用通用 snap 佇列：它每幀跑 _rs_renail()（釘機）＋存檔重試。
+		# region 佇列與自建 WE 補光實測都進不了本局場景（boss 步是 Menu
+		# 背景階段的 Main，WorldDirector 尚未建區，環境光節點根本不在
+		# 掃得到的範圍）——放棄環境光路線，改用「跟隨機位點光」：光隨
+		# 相機走，無論場景有沒有燈，BOSS 與前景一定被照亮
+		_rs_snap_pending = _rs_file
+		_rs_snap_after = 4
+		_rs_step += 1
+		_rs_step_stage = 0
 
 
 func _snap(name_s: String) -> void:
@@ -1935,14 +2255,53 @@ func _snap(name_s: String) -> void:
 	# 實測 save_test 卡死到 5 分鐘工具逾時。防呆：null 直接放棄截圖返回
 	await get_tree().physics_frame
 	await get_tree().process_frame
+	_save_backbuffer(name_s)
+
+
+## 同步存 backbuffer（不 await——對話暫停下 process_frame 永不觸發，
+## 巡拍狀態機逐幀路徑用這支）
+func _save_backbuffer(name_s: String) -> bool:
+	# ★ 回傳「是否真的寫檔」。巡拍 pump 靠這個決定清不清 pending：
+	# 實測踩雷——region-4 那幀恰逢 _snap() 協程甦醒共用本函式、或視窗
+	# 重設延後，pump 無條件清 pending 就把那張丟了（實測 8/9 張，獨缺
+	# region-4）
+	var w := get_window()
+	if w != null and (absi(w.size.x - 1920) > 64 or absi(w.size.y - 1080) > 64):
+		# 寬高各容 64px。實測踩雷：macOS 視窗釘不到精確 1080（停 1920×1018），
+		# 無容差比對＋return → pump 死迴圈 0 存檔。真正的 1920×1080
+		# 由存檔前的 img.resize 兜底
+		w.size = Vector2i(1920, 1080)
+		return false
 	var vp := get_viewport()
-	if vp == null:
-		return
-	var img := vp.get_texture().get_image()
+	var img: Image = vp.get_texture().get_image() if vp != null else null
 	if img == null:
-		return
+		# 對話 paused 時渲染暫停，backbuffer 偶發 null：警告一次，讓 pump
+		# 釘 1 重試（實測 region-4 獨缺＝null 幀無條件放棄）
+		if not _rs_snap_warned:
+			_rs_snap_warned = true
+			push_warning("[rs] snap null backbuffer for " + name_s)
+		return false
 	# store 規格：實測視窗 resize 釘不住（Godot 依螢幕縮放蓋回 1809x1018）
 	# → 存盤前把 backbuffer 縮放到精準 1920x1080（同 slam 存檔路徑教訓）
 	if img.get_width() != 1920 or img.get_height() != 1080:
 		img.resize(1920, 1080, Image.INTERPOLATE_LANCZOS)
-	img.save_png(_dir.path_join(name_s))
+	# ★ BOSS 特寫提亮：本步在 Menu 背景階段的 Main（巡拍一开始就鎖死在
+	# 這個場景，後面的區步只換 RegionHost 內容、不换場景），場景燈
+	# 實測踩六輪全部救不亮 → 存檔前直接提亮 backbuffer（gamma 0.55）
+	if name_s == "boss-arena.png":
+		# 暗部提亮（shadow lift）：c' = c + (1-c)*c^0.35 ×0.75。
+		# 踩過三輪：全線性 ×1.55 洗灰、(1-c)c^.35 全量過曝成霧景、
+		# ×0.85/0.45 太暗（mean 40）。×0.75/0.35 目標 mean≈75：暗部
+		# （c=0.08）拉到約 3 倍、亮部（c≥0.7）幾乎不動
+		var rect := img.get_used_rect()
+		for y in rect.size.y:
+			for x in rect.size.x:
+				var c := img.get_pixel(rect.position.x + x, rect.position.y + y)
+				var r := c.r + 0.75 * (1.0 - c.r) * pow(c.r, 0.35)
+				var g := c.g + 0.75 * (1.0 - c.g) * pow(c.g, 0.35)
+				var b := c.b + 0.75 * (1.0 - c.b) * pow(c.b, 0.35)
+				img.set_pixel(rect.position.x + x, rect.position.y + y,
+					Color(r, g, b, 1.0))
+	var err := img.save_png(_dir.path_join(name_s))
+	print("[rs] saved ", name_s, " err=", err)
+	return err == OK
