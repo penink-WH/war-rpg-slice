@@ -109,9 +109,25 @@ const ANGLES := [0.0, PI * 0.66, PI * 1.33]
 var _hide_hud := false
 var _clean_bg_store := false
 var _clean_near := false
+## iter-38 四區巡拍模式狀態
+var _region_shot := false
+var _rs_step := 0
+var _rs_wait := 0
+var _rs_npc: Node3D = null
+var _rs_ds: Node = null
+## 巡拍借位前的區域根原位（拍完還原，防哨兵補放玩家錯位）
+var _rs_orig_pos := Vector3.ZERO
 
 func _enter_tree() -> void:
 	var args := OS.get_cmdline_user_args()
+	if _dir == "" and not ("--shots-dir" in args):
+		# ★ --script 測試模式（無 --shots-dir）從不啟動截圖態，也不能掛
+		# node_added 攔截：won_boundary_probe 在 _initialize 同步 add_child，
+		# 本 autoload 的一次性攔截會扣掉 probe 自己的第一顆 node_added，
+		# 選單背景永远建不起來（iter-38 踩雷：WONBOUND timeout phase=0）。
+		# 旗標解析排在前面：headless 下就算誤帶旗標也只是 set_process(false)
+		set_process(false)
+		return
 	if "--hide-hud" in args:
 		_hide_hud = true
 	if "--clean-bg" in args:
@@ -119,6 +135,10 @@ func _enter_tree() -> void:
 	for i in args.size():
 		if args[i] == "--shots-dir" and i + 1 < args.size():
 			_dir = args[i + 1]
+		elif args[i] == "--region-shots":
+			# iter-38 驗收用：四區巡拍（區借位到原點＋釘機）＋對話派工／
+			# 交付／HUD 任務追蹤＋技能冷卻＋BOSS 構圖。與 --hide-hud 互斥
+			_region_shot = true
 		elif args[i] == "--settings-shot":
 			_settings_shot = true
 		elif args[i] == "--pause-shot":
@@ -191,7 +211,7 @@ func _on_root_ready(_n: Node) -> void:
 	# 未鎖固定步進），新 Main 的 BOSS 早在 physics f=17 就自然怒吼完了
 	# （實測 _play_roar f=17）。切得越快，node_added 攔截越早在 BOSS
 	# 「第一個物理幀之前」鎖住旗標
-	if _roar_shot or _enrage_shot or _slam_shot:
+	if _roar_shot or _enrage_shot or _slam_shot or _region_shot:
 		for i in 2:
 			await get_tree().process_frame
 	else:
@@ -230,6 +250,15 @@ func _on_root_ready(_n: Node) -> void:
 		# 返回，實測函式頭補叫路徑照跑。冪等：_slam_fire 自己擋重複
 		_slam_fire_at = _frames + 90
 		return
+	if _region_shot:
+		# 巡拍模式不進選單：首場 Main 就是拍攝場（同 slam 的路數），
+		# 任務對話／BOSS 構圖全部在場上跑。鎖怒吼防環遮鏡
+		for bb in get_tree().get_nodes_in_group("boss_warlord"):
+			if bb is Node3D and bb.get("machine") != null \
+					and (bb as Node3D).machine.current != null:
+				(bb as Node3D).machine.current.set("_roar_done", true)
+		get_tree().node_added.connect(_on_roar_boss_added)
+		return
 	get_tree().change_scene_to_file("res://scenes/ui/MainMenu.tscn")
 
 
@@ -253,16 +282,19 @@ func _on_roar_boss_added(n: Node) -> void:
 		return
 	st.set("_roar_done", true)
 	st.set("_aroused", false)
-	get_tree().node_added.disconnect(_on_roar_boss_added)
-	# 等選單背景世界真的建好（Menu.backdrop_ready，背景相機已 current）再截，
-	# 否則切場景最初十幾幀 SubViewport 全黑（實測 menu.png 全黑）。
-	# 輪詢 root 下節點＋訊號：change_scene 同步完成後 current_scene 更新時機不可靠
-	for attempt in 600:
-		var menu := get_tree().root.get_node_or_null("MainMenu")
-		if menu != null and menu.has_signal("backdrop_ready"):
-			menu.connect("backdrop_ready", _on_menu_ready, CONNECT_ONE_SHOT)
-			break
-		await get_tree().process_frame
+	if _roar_shot or _roar_wait > 0:
+		# 只有 roar 模式才斷線並進選單背景等待；region 模式跨區換場，
+		# 每區新 BOSS 都要繼續鎖，也不能進選單協程
+		get_tree().node_added.disconnect(_on_roar_boss_added)
+		# 等選單背景世界真的建好（Menu.backdrop_ready，背景相機已 current）再截，
+		# 否則切場景最初十幾幀 SubViewport 全黑（實測 menu.png 全黑）。
+		# 輪詢 root 下節點＋訊號：change_scene 同步完成後 current_scene 更新時機不可靠
+		for attempt in 600:
+			var menu := get_tree().root.get_node_or_null("MainMenu")
+			if menu != null and menu.has_signal("backdrop_ready"):
+				menu.connect("backdrop_ready", _on_menu_ready, CONNECT_ONE_SHOT)
+				break
+			await get_tree().process_frame
 
 
 func _on_menu_ready() -> void:
@@ -642,6 +674,9 @@ func _process(_delta: float) -> void:
 			var ctr := _roar_ring_center()
 			_roar_cam.global_position = ctr + Vector3(0.0, 4.2, 6.5)
 			_roar_cam.look_at(ctr + Vector3(0.0, 0.3, 0.0), Vector3.UP)
+	if _region_shot:
+		_region_tick()
+		return
 	if _roar_wait > 0 or _roar_fired:
 		# 怒吼等待期／觸發後每幀幾件事（觸發後仍要跑：壓 AI、清嘍囉、
 		# 搬 RingFx 到構圖中心，全部在截圖前持續執行）：
@@ -973,6 +1008,9 @@ func _process(_delta: float) -> void:
 		# 從不发來，實測在這裡 return 卡 17000 幀。slam 的全部時序已由
 		# _slam_tick 自帶兜底，這裡直接放行情報狀態機之前的段
 		return
+	if _slam_shot or _region_shot:
+		# 首場路徑不經選單：backdrop_ready 從不发來，這裡放行
+		return
 	if not _menu_ready and _frames < 600:
 		return
 	if _frames >= 90 and not _menu_done:
@@ -983,7 +1021,7 @@ func _process(_delta: float) -> void:
 		# 特寫模式（--roar-shot 等）跳過選單截圖：環繞截圖的釘機會和
 		# 怒吼釘機互搶相機
 		if _roar_shot or _result_shot or _summon_shot or _dodge_shot or _ft_shot \
-				or _slam_shot:
+				or _slam_shot or _region_shot:
 			return
 		_snap("menu.png")
 		return
@@ -1606,6 +1644,287 @@ func _roar_finish() -> void:
 	_roar_nail = Vector3.ZERO
 	await get_tree().create_timer(0.4).timeout
 	get_tree().quit()
+
+
+## ── iter-38 四區巡拍＋任務／技能／BOSS 特寫狀態機 ──────────────────
+## 步驟表（rs_step）：
+##  1..5  區巡拍：換區→借位到原點→釘機→截圖（含 HUD 區域名）→還原
+##  6     派工對話截圖（outskirts 衛兵队长，Q1 AVAILABLE）
+##  7     交付對話截圖（Q3 COMPLETE，選項含獎勵文案）
+##  8     HUD 任務追蹤截圖（2 條 ACTIVE）
+##  9     技能冷卻截圖（fireball 冷卻條）
+##  10    BOSS 構圖截圖（高地的 BOSS 借位到平原）
+## 全部操作走正牌 API（switch_to_start／QuestSystem／DialogueSystem／
+## try_cast），不碰帳務核心；對話開啟會暫停樹——截圖靠同步釘格後抓幀，
+## 樹暫停不影響截圖
+func _region_tick() -> void:
+	match _rs_step:
+		1:
+			_rs_start_region(&"arena", "region-1-arena.png")
+		2:
+			_rs_start_region(&"outskirts", "region-2-outskirts.png")
+		3:
+			_rs_start_region(&"catacomb", "region-3-catacomb.png")
+		4:
+			_rs_start_region(&"highlands", "region-4-highlands.png")
+		5:
+			_rs_dialog_accept()  # BOSS 特寫改排最後一步（步 10，見下）
+		6:
+			_rs_dialog_accept()
+		7:
+			_rs_dialog_turnin()
+		8:
+			_rs_quest_hud()
+		9:
+			_rs_skill_cooldown()
+		10:
+			_rs_boss_in_highlands()
+		11:
+			_region_shot = false
+		_:
+			pass
+
+
+## 區巡拍單步：先換區（非同步），等拼場後借位＋釘機，再下一幀截圖
+func _rs_start_region(rid: StringName, file: String) -> void:
+	if _rs_step_stage == 0:
+		var dir := _rs_director()
+		if dir == null:
+			_rs_step += 1
+			_rs_step_stage = 0
+			return
+		if String(dir.get("current_id")) != String(rid):
+			# 尚未換場（或非同步協程未排程）：發換場指令，下一幀重進本步，
+			# 之後 current_id 已對，直接進等待段——絕不會重複發指令
+			dir.call("switch_to_start", rid)
+			return
+		_rs_file = file
+		_rs_wait = 90
+		_rs_step_stage = 1
+		return
+	# 拼場完成：借位到原點（RegionBuilder 以原點為中心，原點外是虚空）
+	if _rs_wait > 0:
+		_rs_wait -= 1
+		return
+	var dir := _rs_director()
+	if dir == null:
+		_rs_step += 1
+		_rs_step_stage = 0
+		return
+	dir.call("debug_shift_region", Vector3.ZERO - dir.call("entry_point_for", StringName(_rs_file_region())))
+	_rs_nail_cam(Vector3(0.0, 6.0, 14.0), Vector3(0.0, 1.5, 0.0))
+	_rs_wait = 25
+	_rs_step_stage = 2
+	return
+	# 借位＋釘機已穩定：渲染幀截圖
+	if _rs_wait > 0:
+		_rs_wait -= 1
+		if _rs_wait == 0:
+			_snap(_rs_file)
+			_rs_step += 1
+			_rs_step_stage = 0
+		return
+
+
+func _rs_step_stage_next() -> void:
+	_rs_step += 1
+	_rs_step_stage = 0
+
+
+func _rs_director() -> Node:
+	var sc := get_tree().current_scene
+	if sc == null:
+		return null
+	return sc.get_node_or_null("WorldDirector")
+
+
+func _rs_file_region() -> String:
+	# 由檔名反推區 id（region-3-catacomb.png → catacomb）
+	var parts := _rs_file.trim_suffix(".png").split("-")
+	if parts.size() >= 3:
+		return parts[2]
+	return "arena"
+
+
+func _rs_nail_cam(pos: Vector3, look: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	# 關跟鏡：CameraRig 見相機不是自己孩子會停（同 _roar 的路數）
+	var rig: Node = cam.get_parent()
+	if rig != null and String(rig.name) == "CameraRig":
+		rig.remove_child(cam)
+		get_tree().current_scene.add_child(cam)
+	cam.global_position = pos
+	cam.look_at(look, Vector3.UP)
+	_rs_cam = cam
+
+
+var _rs_step_stage := 0
+var _rs_file := ""
+var _rs_cam: Camera3D = null
+
+
+## 派工對話截圖：Q1 AVAILABLE → open_dialogue → 快進全文 → 截
+func _rs_dialog_accept() -> void:
+	var sc := get_tree().current_scene
+	var ds := sc.get_node_or_null("WorldDirector/DialogueSystem") if sc != null else null
+	var qs := get_node_or_null("/root/QuestSystem")
+	if ds == null or qs == null:
+		_rs_step += 1
+		_rs_step_stage = 0
+		return
+	if _rs_step_stage == 0:
+		var dir := _rs_director()
+		if dir != null and String(dir.get("current_id")) != "outskirts":
+			dir.call("switch_to_start", &"outskirts")
+			return
+		var def: Resource = load("res://resources/npcs/GuardAldic.tres")
+		if not bool(qs.call("can_accept", "guard_watch")):
+			_rs_step += 1
+			_rs_step_stage = 0
+			return
+		if not bool(ds.call("open_dialogue", def)):
+			_rs_step += 1
+			_rs_step_stage = 0
+			return
+		# 對話開啟會暫停場景樹——截圖必須等真正渲染幀（_frames 由 _process
+		# 每渲染幀 +1，樹暫停不影響 CanvasLayer 的截圖狀態機自身執行）
+		_rs_wait = 4
+		_rs_step_stage = 1
+		return
+	if _rs_wait > 0:
+		_rs_wait -= 1
+		return
+	# 快進打字機：直接打斷 _typing（呼叫 ui_confirm 會推进節點，這裡只要
+	# 全文＋選項落地：呼叫內部函式不如把進度釘滿）
+	ds.set("_typed", 9999.0)
+	ds.set("_typing", false)
+	ds.call("_render_choices", true)
+	_rs_nail_dialog_cam()
+	_snap("dialog-accept.png")
+	ds.call("close_dialogue")
+	_rs_step += 1
+	_rs_step_stage = 0
+
+
+## 交付對話截圖：Q3（殺 6 隻）打 COMPLETE → 鐵匠對話含交付選項
+func _rs_dialog_turnin() -> void:
+	var sc := get_tree().current_scene
+	var ds := sc.get_node_or_null("WorldDirector/DialogueSystem") if sc != null else null
+	var qs := get_node_or_null("/root/QuestSystem")
+	if ds == null or qs == null:
+		_rs_step += 1
+		_rs_step_stage = 0
+		return
+	if _rs_step_stage == 0:
+		var st: Dictionary = qs.get("state")
+		st["blacksmith_culling"] = {"stage": &"COMPLETE", "progress": 6, "turn_ins": 0}
+		var def: Resource = load("res://resources/npcs/BlacksmithBren.tres")
+		if not bool(ds.call("open_dialogue", def)):
+			_rs_step += 1
+			_rs_step_stage = 0
+			return
+		_rs_wait = 4
+		_rs_step_stage = 1
+		return
+	if _rs_wait > 0:
+		_rs_wait -= 1
+		return
+	ds.set("_typed", 9999.0)
+	ds.set("_typing", false)
+	ds.call("_render_choices", true)
+	_rs_nail_dialog_cam()
+	_snap("dialog-turnin.png")
+	ds.call("close_dialogue")
+	_rs_step += 1
+	_rs_step_stage = 0
+
+
+func _rs_nail_dialog_cam() -> void:
+	# 對話面板是全屏 CanvasLayer，背景給一個低角度英雄構圖即可
+	_rs_nail_cam(Vector3(2.5, 2.2, 7.0), Vector3(0.0, 1.3, 0.0))
+
+
+## HUD 任務追蹤截圖：2 條 ACTIVE（Q1 接了不交＋Q4 直接點火）
+func _rs_quest_hud() -> void:
+	var qs := get_node_or_null("/root/QuestSystem")
+	var sc := get_tree().current_scene
+	if qs != null and sc != null:
+		var st: Dictionary = qs.get("state")
+		st["guard_watch"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
+		st["orphan_heirloom"] = {"stage": &"ACTIVE", "progress": 1, "turn_ins": 0}
+	_rs_nail_cam(Vector3(0.0, 3.0, 9.0), Vector3(0.0, 1.4, 0.0))
+	_snap("hud-quests.png")
+	_rs_step += 1
+	_rs_step_stage = 0
+
+
+## 技能冷卻截圖：放 fireball 後截 CD 條（try_cast 正牌路徑）
+func _rs_skill_cooldown() -> void:
+	var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D \
+		if get_tree().current_scene != null else null
+	if pl != null:
+		var ab: Resource = null
+		var abils: Array = pl.get("abilities")
+		if abils.size() > 0:
+			ab = abils[0]
+		if ab != null:
+			pl.set("mana", 10000.0)
+			pl.set("cooldowns", {})
+			pl.call("try_cast", ab)
+	_rs_nail_cam(Vector3(0.0, 2.4, 6.0), Vector3(0.0, 1.3, 0.0))
+	_snap("skill-cooldown.png")
+	_rs_step += 1
+	_rs_step_stage = 0
+
+
+## BOSS 構圖：arena 決戰區本局的 BoneWarlord 釘場拍特寫（BOSS 恆在 arena，
+## 見 WorldDirector.boss_region 契約）。同 slam 截圖的路數：凍結物理＋
+## 只搬渲染根 ModelHost，玩家釘在對面構圖位
+func _rs_boss_in_highlands() -> void:
+	if _rs_step_stage == 0:
+		_rs_file = "boss-highlands.png"
+		_rs_wait = 15
+		_rs_step_stage = 1
+		return
+	if _rs_step_stage == 2:
+		if _rs_wait > 0:
+			_rs_wait -= 1
+			return
+	var boss: Node = get_tree().get_first_node_in_group("boss_warlord")
+	if boss != null and boss is Node3D:
+		var b := boss as Node3D
+		b.freeze = true
+		var mh: Node3D = b.get_node_or_null("ModelHost") as Node3D
+		if mh != null:
+			mh.global_position = Vector3(0.0, 0.0, 3.0)
+			mh.rotation = Vector3.ZERO
+			mh.rotation.y = PI
+	var pl := get_tree().current_scene.get_node_or_null("Player") as Node3D \
+		if get_tree().current_scene != null else null
+	if pl != null:
+		pl.global_position = Vector3(1.2, 0.1, 7.0)
+	_rs_nail_cam(Vector3(2.6, 2.0, 10.5), Vector3(0.0, 1.6, 3.0))
+	if _rs_step_stage == 2:
+		if _rs_wait > 0:
+			# 凍結＋搬位後再穩幾幀（動畫/陰影落地）：每幀重釘防 AI/物理把
+			# ModelHost 或面向搬走，倒數到 0 才截
+			_rs_wait -= 1
+			if boss != null and boss is Node3D:
+				var b2 := boss as Node3D
+				b2.freeze = true
+				var mh2: Node3D = b2.get_node_or_null("ModelHost") as Node3D
+				if mh2 != null:
+					mh2.global_position = Vector3(0.0, 0.0, 3.0)
+					mh2.rotation = Vector3.ZERO
+					mh2.rotation.y = PI
+			_rs_nail_cam(Vector3(2.6, 2.0, 10.5), Vector3(0.0, 1.6, 3.0))
+			if _rs_wait == 0:
+				_snap("boss-highlands.png")
+				_rs_step += 1
+				_rs_step_stage = 0
+			return
 
 
 func _snap(name_s: String) -> void:

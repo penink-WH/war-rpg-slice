@@ -4,6 +4,7 @@ extends Control
 @onready var hp_bar: ProgressBar = %HpBar
 @onready var mp_bar: ProgressBar = %MpBar
 @onready var quest_label: Label = %QuestLabel
+@onready var region_label: Label = %RegionLabel
 @onready var wave_hint_label: Label = %WaveHintLabel
 @onready var slash_cd: Label = %SlashCd
 @onready var fire_cd: Label = %FireCd
@@ -80,6 +81,7 @@ func _process(_delta: float) -> void:
 	# 「剩餘敵數」必須減掉尚未出場的，而放行那一刻沒有訊號——靠訊號
 	# 驅動會讓 HUD 少算佇列怪、放行時又不更新，實測顯示「剩 7」
 	_update_quest()
+	_update_region_label()
 	# 只加不換：已綁定的玩家有效就永遠不换（換場時新玩家可能比舊玩家
 	# 早一幀進群組，「第一個」不是可靠依據）
 	if _player == null or not is_instance_valid(_player):
@@ -182,6 +184,19 @@ func _update_quest() -> void:
 
 ## 進行中任務清單（iter-37）："名稱 進度/目標（可交付）"逐行。
 ## QuestSystem 不在（舊測試局）回空字串——HUD 對任務系統零硬依賴
+## 目前區域名標籤（iter-38）：WorldDirector.current_id → RegionDef.display_name
+func _update_region_label() -> void:
+	if region_label == null:
+		return
+	var wd := get_tree().get_first_node_in_group("world_director")
+	if wd == null:
+		region_label.text = ""
+		return
+	var rid: StringName = wd.get("current_id")
+	var def: Resource = wd.call("def_of", rid)
+	region_label.text = String(def.display_name) if def != null else ""
+
+
 func _active_quests_text() -> String:
 	var qs := get_node_or_null("/root/QuestSystem")
 	if qs == null:

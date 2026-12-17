@@ -36,13 +36,26 @@ func _ready() -> void:
 	_load_defs()
 	_load_npcs()
 	_build_fade()
-	# 對話系統跨區單例（iter-36）：掛本節點而非區域容器——切區重建玩家/區域時
-	# 對話 UI 不中斷；對話中由 DialogueSystem 直接鎖玩家移動輸入
+	add_to_group("world_director")
+	_ensure_dialogue()
+	_enter(&"arena")
+
+
+## 調試/截圖輔助：把整個區域樹搬到世界座標 p（区域根原點平移）。
+## 導航、碰撞、傳送門都是子節點，跟著走——用於截圖模式把「遠區」借位
+## 到原點拍大景（不觸發傳送門、不改帳務）。正式局不呼叫。
+func debug_shift_region(p: Vector3) -> void:
+	if _region_root != null and is_instance_valid(_region_root):
+		_region_root.global_position = p
+
+
+## 對話系統跨區單例（iter-36）：掛本節點而非區域容器——切區重建玩家/區域時
+## 對話 UI 不中斷；對話中由 DialogueSystem 直接鎖玩家移動輸入
+func _ensure_dialogue() -> void:
 	if get_node_or_null("DialogueSystem") == null:
 		var ds := preload("res://scenes/ui/Dialogue.tscn").instantiate()
 		ds.name = "DialogueSystem"
 		add_child(ds)
-	_enter(&"arena")
 
 
 func _load_defs() -> void:
