@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="QuestDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/QuestDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"scholar_relic"
+display_name = "學者的考證"
+description = "學者安迪安需要一枚新的聖物做拓印——他懷疑聖物之間有共鳴。再取一枚聖物給他。"
+npc_id = &"scholar_ianto"
+goal_type = "collect"
+goal_count = 4
+xp_reward = 150
+gold_reward = 0
+requires = Array[StringName]([&"hermit_scholar"])
+turn_in_text = "共鳴確認了。十二枚齊備，將領的大門就會開——去競技場，結束這一切。"

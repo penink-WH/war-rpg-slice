@@ -45,6 +45,10 @@ func _ready() -> void:
 		data = SaveSystem.load_game()
 		if data == null:
 			load_pending = false
+		else:
+			# iter-37：任務階段＋NPC 解鎖回填，必須在任何區重建（佈點）
+			# 之前——WorldDirector._place_npcs 要查 NpcRegistry
+			SaveSystem.apply_quest_state(data)
 	# iter-35 多區化：非 arena 的讀檔位置→該區門口（回最近入口）。
 	# 必須在 _ready 同步段、任何 await 之前切換：SpawnSystem 的生成排程
 	# 在兩幀後開火，屆時 _track_world 已指向新區，skip 閘／回填路徑照常。
@@ -140,6 +144,8 @@ func _finish_ready(boundary: bool, total_v: int, killed_v: int, relics_v: int, l
 			GameManager.monsters_total = maxi(GameManager.monsters_total, total_v)
 		GameManager.monster_count_changed.emit(
 			GameManager.monsters_alive, GameManager.monsters_total)
+		GameManager.monsters_slain_changed.emit(
+			GameManager._slain_total(), GameManager.monsters_total)
 	_after_spawn(boundary, total_v, killed_v, relics_v)
 
 

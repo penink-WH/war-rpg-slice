@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="QuestDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/QuestDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"merchant_locket"
+display_name = "貨商的掛飾"
+description = "商人瑟菈的家族掛飾掉在了遺蹟裡。她記得那是在一個發光的聖物旁邊。為她取回一枚聖物。"
+npc_id = &"merchant_sela"
+goal_type = "collect"
+goal_count = 1
+xp_reward = 50
+gold_reward = 0
+turn_in_text = "這枚聖物…比我那掛飾值錢十倍。就拿它當傳家的貨吧。"

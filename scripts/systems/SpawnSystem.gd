@@ -472,6 +472,8 @@ func _backfill_totals(killed_v: int) -> void:
 	GameManager.load_kill_split(maxi(0, int(killed_v) - off_killed_v), off_killed_v)
 	GameManager.monster_count_changed.emit(
 		GameManager.monsters_alive, GameManager.monsters_total)
+	GameManager.monsters_slain_changed.emit(
+		GameManager._slain_total(), GameManager.monsters_total)
 	_load_settled = true
 	settled.emit()
 

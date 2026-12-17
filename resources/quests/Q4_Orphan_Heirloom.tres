@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="QuestDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/QuestDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"orphan_heirloom"
+display_name = "孤兒的遺物"
+description = "小皮姆的媽媽留了一枚會發光的石子在城裡。他說高地的隱士認得那東西——先幫他找回一枚聖物。"
+npc_id = &"orphan_pim"
+goal_type = "collect"
+goal_count = 1
+xp_reward = 40
+gold_reward = 0
+turn_in_text = "真的回來了！謝謝你，大哥哥！"

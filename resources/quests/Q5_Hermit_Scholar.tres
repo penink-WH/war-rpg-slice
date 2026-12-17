@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="QuestDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/QuestDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"hermit_scholar"
+display_name = "隱士的託付"
+description = "隱士尤倫要你收齊三枚聖物——他說有人比他更適合研究它們。完成後，高地將迎來一位學者。"
+npc_id = &"hermit_yorun"
+goal_type = "collect"
+goal_count = 3
+xp_reward = 120
+gold_reward = 0
+requires = Array[StringName]([&"orphan_heirloom"])
+turn_in_text = "三枚…結界之門開始鬆動了。去城外找學者安迪安，他會告訴你下一步。"
+unlock_npc_id = &"scholar_ianto"

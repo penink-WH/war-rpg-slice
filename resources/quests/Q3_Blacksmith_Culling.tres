@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="QuestDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/QuestDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"blacksmith_culling"
+display_name = "爐火的代價"
+description = "鐵匠布倫的爐子要燒，就得有鐵。擊殺两名持弓的骷髏弓手，它們的箭簇是好的鐵料。"
+npc_id = &"blacksmith_bren"
+goal_type = "kill"
+goal_target = "mage"
+goal_count = 2
+xp_reward = 80
+gold_reward = 0
+requires = Array[StringName]([&"guard_watch"])
+turn_in_text = "好箭簇。拿去，別客氣——下次給你打把好鎧。"

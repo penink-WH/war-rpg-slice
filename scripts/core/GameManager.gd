@@ -7,8 +7,18 @@ signal player_hp_changed(hp: float, max_hp: float)
 signal player_mana_changed(mana: float, max_mana: float)
 signal player_died
 signal monster_count_changed(alive: int, total: int)
+## 單隻怪確認死亡（本世代章＋去重之後、與帳務同一時點發射）。
+## iter-37 任務系統進度計數用；殭屍帳（換場 free 的舊局死亡）不會到这里。
+## kind："warrior"/"mage"/"boss"/""（未知）。區外怪死亡走
+## take_offregion_kill，同樣經本訊號（無怪體的測試帳 kind=""）。
+signal monster_died(m: Node, kind: String)
 signal item_collected(item_name: String, count: int)
 signal quest_completed(quest_id: StringName)
+## 玩家殲滅數變化（alive, slain, total）。殲滅的權威定義＝走
+## on_monster_died 的死亡帳：free（換場／切區清場）不是死亡，補帳／
+## 回填用本訊號同步。iter-37 任務計數不用本訊號（新區灌帳會讓
+## 差值灌水），任務只聽 monster_died 增量事件。
+signal monsters_slain_changed(slain: int, total: int)
 signal game_won
 signal game_lost
 ## 戰敗結算倒數結束（遊戲層計時，綁 autoload 進主場景樹，暫停後照走）
@@ -152,6 +162,7 @@ func apply_loaded_progress(total: int, killed: int, relics: int) -> void:
 	var off_share: int = mini(_loaded_offregion_share(total), maxi(0, killed))
 	load_kill_split(maxi(0, killed - off_share), off_share)
 	monster_count_changed.emit(monsters_alive, monsters_total)
+	monsters_slain_changed.emit(_slain_total(), monsters_total)
 
 
 ## 從存檔 total 反推區外帳面額：存檔 total＝arena 基礎＋區外額。
@@ -195,6 +206,11 @@ func on_monster_died(m: Node) -> void:
 		if bool(m.get_meta("slain_counted", false)):
 			return
 		m.set_meta("slain_counted", true)
+		# 怪種標記（iter-37 任務用）：帳務去重的同一時點打種別 meta，
+		# 任務按種獵殺靠它匹配（scene_file 在 free 後不可靠，meta 隨帳走）
+		var kind := _monster_kind(m)
+		m.set_meta("monster_kind", kind)
+		monster_died.emit(m, kind)
 	# ★ 去重（iter-35）：舊契約「alive 只減不負」由呼叫端自律；多區化後
 	# 殭屍重複上報會把 alive 扣負、slain 灌水。殭屍怪的 Die 狀態有自我
 	# 標記，重複上報機率低，但雙扣 bug 一旦觸發就是整局報廢——防呆加帳
@@ -203,6 +219,7 @@ func on_monster_died(m: Node) -> void:
 		monsters_alive -= 1
 	monsters_alive_died += 1
 	monster_count_changed.emit(monsters_alive, monsters_total)
+	monsters_slain_changed.emit(_slain_total(), monsters_total)
 	_check_victory()
 
 
@@ -238,6 +255,11 @@ func take_offregion_kill(m: Node = null) -> void:
 		if bool(m.get_meta("slain_counted", false)):
 			return
 		m.set_meta("slain_counted", true)
+		# kind 只算一次（iter-37）：slain_counted 去重保证每隻怪只進到
+		# 這裡一次，kind 必須在此算一次並同時用於 meta 與訊號
+		var kind := _monster_kind(m)
+		m.set_meta("monster_kind", kind)
+		monster_died.emit(m, kind)
 	_offregion_kills += 1
 	_check_victory()
 
@@ -263,6 +285,23 @@ func _offregion_relics_left() -> int:
 
 func _slain_total() -> int:
 	return monsters_alive_died + _offregion_kills
+
+
+## 怪種 id（iter-37 任務匹配用）："boss" / "warrior" / "mage" / ""。
+## 判據：is_boss → BOSS；場景檔名 SkeletonWarrior/SkeletonMage → 對應種。
+func _monster_kind(m: Node) -> String:
+	if m == null:
+		return ""
+	if bool(m.get("is_boss")):
+		return "boss"
+	var sf := String(m.get("scene_file"))
+	match sf.get_file().get_basename():
+		"SkeletonWarrior":
+			return "warrior"
+		"SkeletonMage":
+			return "mage"
+		_:
+			return ""
 
 
 func on_relic_collected(_item_name: String) -> void:

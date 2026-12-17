@@ -5,6 +5,10 @@ extends CanvasLayer
 ## PROCESS_MODE_ALWAYS＋自管 pause：對話時 get_tree().paused=true，
 ## 戰鬥/玩家全部凍結，本 UI 照跑（同暫停選單慣例）。
 ##
+## 任務轉接（iter-37）：open_dialogue 前會用 npc_quest_hook(def, npc_id,
+## state) 重組樹（不髒寫回 .tres），NPC 隨任務狀態換台詞；選項 metadata
+## 帶 "quest:<id>:accept|turnin" 時，確認該選項先執行任務動作再继续。
+##
 ## 輸入契約（桌面＋觸控同一條路徑，觸控按鈕直接呼叫 public 方法）：
 ## - 打字機播放中：interact/click/任何點擊 → 直接顯示全文
 ## - 全文後有 choices：滑鼠點選項；鍵盤 ↑/↓（ui_up/ui_down）選，
@@ -15,8 +19,14 @@ extends CanvasLayer
 
 signal dialogue_started(npc_id: StringName)
 signal dialogue_finished(npc_id: StringName)
+## 選項带 quest metadata 且動作成功執行後發射（HUD 等旁觀者用；
+## 動作執行由 DialogueSystem 直連 /root/QuestSystem，失敗不發）
+signal quest_action(quest_id: String, action: String)
 
 const TYPE_SPEED := 34.0  # 字/秒
+
+## 選項 metadata 前綴契約："quest:<id>:accept" / "quest:<id>:turnin"
+const QUEST_META_PREFIX := "quest:"
 
 var npc_id: StringName = &""
 var _tree_data := {}
@@ -99,14 +109,33 @@ func _build_ui() -> void:
 func open_dialogue(npc_def: Resource, from_npc: Node3D = null) -> bool:
 	if visible:
 		return false
-	var tdata: Dictionary = npc_def.dialogue
-	if tdata.is_empty() or not tdata.has("start"):
-		push_warning("DialogueSystem: " + String(npc_def.id) + " 對話樹缺 start")
+	var npc_id := String(npc_def.get("id"))
+	var tdata: Variant = npc_def.get("dialogue")
+	var has_static := tdata is Dictionary and not (tdata as Dictionary).is_empty() \
+		and (tdata as Dictionary).has("start")
+	var qs := get_node_or_null("/root/QuestSystem")
+	var dyn: Variant = null
+	if qs != null and qs.has_method("npc_dialogue"):
+		dyn = qs.call("npc_dialogue", npc_def)
+	var dyn_ok := dyn is Dictionary and not (dyn as Dictionary).is_empty()
+	if not has_static and not dyn_ok:
+		# 既無靜態樹、又沒有可派/可交的任務 → 不开口
+		push_warning("DialogueSystem: " + String(npc_def.id) + " 無可用對話樹")
 		return false
 	npc_id = npc_def.id
-	# 只讀不改：複製後附註说话人名（節點 speaker 省略時的預設），
+	# 只讀不改：複製後附註說話人名（節點 speaker 省略時的預設），
 	# 不可寫回 .tres——ResourceLoader 快取同一實例，髒寫會跨局殘留
-	var tcopy := tdata.duplicate(true)
+	var tcopy := {}
+	if has_static:
+		tcopy = (tdata as Dictionary).duplicate(true)
+		if dyn_ok:
+			# 任務掛鉤覆蓋（iter-37）：QuestSystem 依任務狀態生成含派工/
+			# 交付選項的樹。呼叫失敗/無覆蓋沿用原樹——對話對任務系統
+			# 零硬依賴。用 call（非靜態解析）：--script 測試模式下
+			# class_name 不在命名空間
+			tcopy = (dyn as Dictionary).duplicate(true)
+	else:
+		tcopy = (dyn as Dictionary).duplicate(true)
 	tcopy["__speaker__"] = String(npc_def.display_name)
 	_tree_data = tcopy
 	# 對話中凍結世界（同暫停選單路徑），本 UI ALWAYS 照跑
@@ -231,11 +260,34 @@ func _render_choices(enabled: bool) -> void:
 		if _fonts != null:
 			btn.add_theme_font_override("font", _fonts)
 		var next_id := String(ch.get("next", ""))
-		btn.pressed.connect(_on_choice.bind(next_id))
+		var meta := String(ch.get("meta", ""))
+		btn.pressed.connect(_on_choice.bind(next_id, meta))
 		_choices_box.add_child(btn)
 
 
-func _on_choice(next_id: String) -> void:
+func _on_choice(next_id: String, meta: String = "") -> void:
+	# 任務選項（iter-37）：metadata "quest:<id>:accept|turnin" →
+	# 先執行任務動作（QuestSystem 自帶階段閘門，失敗也不阻斷對話），
+	# 再继续走對話樹
+	if meta.begins_with(QUEST_META_PREFIX):
+		var parts := meta.substr(QUEST_META_PREFIX.length()).split(":")
+		if parts.size() == 2:
+			var qid := String(parts[0])
+			var act := String(parts[1])
+			var ok := false
+			var qs := get_node_or_null("/root/QuestSystem")
+			if qs != null:
+				ok = bool(qs.call(
+					"accept" if act == "accept" else "turn_in", qid))
+				# ★ 必須先讀台詞再 _goto：本函式開頭捕的 node 是舊節點
+				# dict，之後改它的 text 不會進到顯示；正確順序＝動作完成
+				# → 取覆蓋台詞 → 改「下一節點」的 dict → 才 _goto 渲染
+				var t: String = qs.call("quest_node_text", qid, act, ok)
+				if t != "" and next_id != "":
+					var nxt: Dictionary = _tree_data.get(next_id, {})
+					nxt["text"] = t
+			if ok:
+				quest_action.emit(qid, act)
 	if next_id == "":
 		close_dialogue()
 	else:

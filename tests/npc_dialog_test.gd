@@ -119,7 +119,7 @@ func _on_frame() -> void:
 			if world == null:
 				return
 			var npcs := world.get_node_or_null("Npcs")
-			if npcs == null or npcs.get_child_count() < 3:
+			if npcs == null or npcs.get_child_count() < 4:
 				if _frames % 240 == 0 and _frames < 1600:
 					push_warning("npcd: waiting npcs f=", _frames)
 				if _frames >= 1600:
@@ -128,8 +128,10 @@ func _on_frame() -> void:
 						print("  FAIL: ", e0)
 					quit(1)
 				return
-			_check(npcs.get_child_count() == 3,
-				"outskirts NPC 數應為 3，實際 " + str(npcs.get_child_count()))
+			# iter-37：新增村長 elder_maeve（outskirts 第 4 位）；學者
+			# scholar_ianto 預設鎖定不在場（NpcRegistry）
+			_check(npcs.get_child_count() == 4,
+				"outskirts NPC 數應為 4，實際 " + str(npcs.get_child_count()))
 			var ok_model := true
 			for n in npcs.get_children():
 				var mr: Node = n.get_node_or_null("ModelRoot")
@@ -277,7 +279,7 @@ func _on_frame() -> void:
 			if world == null:
 				return
 			var npcs := world.get_node_or_null("Npcs")
-			if npcs == null or npcs.get_child_count() < 2:
+			if npcs == null or npcs.get_child_count() < 1:
 				if _frames % 240 == 0 and _frames < 2200:
 					push_warning("npcd: waiting catacomb npcs f=", _frames)
 				if _frames >= 2200:
@@ -286,8 +288,11 @@ func _on_frame() -> void:
 						print("  FAIL: ", e0)
 					quit(1)
 				return
-			_check(npcs.get_child_count() == 2,
-				"catacomb NPC 數應為 2，實際 " + str(npcs.get_child_count()))
+			# iter-37：學者 scholar_ianto 預設鎖定（NpcRegistry）不在場，
+			# catacomb 只剩孤兒 1 位
+			_check(npcs.get_child_count() == 1,
+				"catacomb NPC 數應為 1（學者鎖定），實際 "
+				+ str(npcs.get_child_count()))
 			if _fails.is_empty():
 				print("NPCDIALOG PASS")
 				quit(0)

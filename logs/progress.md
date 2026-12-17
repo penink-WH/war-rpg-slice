@@ -442,3 +442,44 @@
   群組、6 份 .tres 契約（start 齊、choices 的 next 全存在、分支 ≥2）、
   打字機→選項→分支→線性 next→close 全鏈、paused 契約、切區零殘留。
 - 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **23/23 PASS**。
+
+## iter-37（2026-12-17）：任務系統（QuestSystem＋NpcRegistry＋對話掛鉤＋存檔）
+- **QuestSystem.gd（autoload）**：QuestDef .tres 資料驅動（resources/quests/×7）。
+  生命週期 LOCKED→AVAILABLE→ACTIVE→COMPLETE→DONE；前置 requires 放行；
+  kill 計數只聽 GameManager.monster_died(m, kind) 增量訊號（kind 過濾
+  warrior/mage/boss/""，kind 空帳計入任意種）；collect 以 relics_collected
+  接取時補基線＋item_collected 增量。snapshot/restore_all 存檔往返
+  （stage 過 JSON 變 String、數字變 float——讀取端 StringName/int(float)）。
+- **7 份任務圖譜**：主線 3（guard_watch→blacksmith_culling→warlord_end 章）＋
+  支線 4（merchant_locket/orphan_heirloom→hermit_scholar→scholar_relic）。
+  warlord_end 需 culling+relic+locket 三前置。hermit_scholar 解鎖學者 NPC。
+- **NpcRegistry.gd（autoload）**：解鎖制名冊。DEFAULT_LOCKED=[scholar_ianto]；
+  WorldDirector._place_npcs 跳過未解鎖者。存檔契約（iter-37 定案）：
+  **npcs_unlocked 正向日誌**（存「已解鎖」清單），apply_unlocked 換算
+  鎖定集＝預設鎖 減 已解鎖。
+- **對話掛鉤**：QuestSystem.npc_dialogue(npc_def) hook 生成含「委託：」/
+  「交付：」選項的覆蓋樹（原靜態樹節點保留）；DialogueSystem.open_dialogue
+  支援純派工 NPC（無靜態樹但有任務→動態樹）；_on_choice 認 quest:
+  metadata→accept/turn_in→quest_node_text 覆蓋下一節點台詞。
+- **存檔整合**：SaveSystem 寫 quests＋npcs_unlocked 欄；apply_quest_state
+  由 Main 讀檔段在進區重建前呼叫。HUD 每幀附加進行中任務文字。
+- **踩雷（本輪實測，全部花 >30 分鐘的硬釘）**：
+  1. **函式名禁含 clear**：`obj.clear()` 在呼叫端被解析成 Object 內建
+     反射 clear、靜默不打到自訂函式（apply_locked 曾名 clear 系，
+     鎖定名單蒸發查無錯誤）。函式改名 purge_and_apply/apply_unlocked。
+  2. **@export typed array（Array[StringName]）收普通 Array 整筆賦值靜默
+     失敗**：QuestDef.requires 恆空→LOCKED 全變 AVAILABLE。測試注入用
+     `Array(requires_, TYPE_STRING_NAME, &"", "")` 正規化。
+  3. **StringName ≠ String 的 Dictionary.has**：_locked key 一律 String
+     正規化＋查詢端 str() 封頂；apply 名單逐項 String()。
+  4. SaveSystem 是 class_name 靜態工具**不是** autoload——誤掛 autoload 會
+     「hides an autoload singleton」編譯錯。quests 欄經 SceneTree 取 autoload。
+  5. 強型別 Node 變數 .method() 直調在 --script 模式實測靜默不執行
+     （測試端統一走 ns.call(...) 動詞派發，SaveSystem 內部同規矩）。
+- **測試**：新增 tests/quest_test.gd（第 24 項）——圖譜契約（npc_id/requires/
+  goal 合法性、起點 ≥3）、生命週期＋kind 過濾＋補基線（注入 t_* 測完還原）、
+  真 DialogueSystem 派工→接取→3 殺→交付台詞全鏈、真 SaveSystem 寫檔→
+  讀檔→apply_quest_state 往返、NpcRegistry 鎖/解/鎖回。
+- 新增第 7 個 NPC：VillageElder.tres（村長梅芙，outskirts）；npc_dialog_test
+  斷言同步（outskirts 4、catacomb 1＝學者預設鎖）。
+- 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **24/24 PASS**。

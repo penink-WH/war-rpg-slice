@@ -155,6 +155,11 @@ func _place_npcs() -> void:
 		var nd: Resource = _npcs[nid]
 		if nd.region != current_id:
 			continue
+		# 解鎖制名冊（iter-37）：NpcRegistry 鎖定的 NPC 暫不進場
+		# （任務完成解鎖後，下次進區生效）
+		var reg := get_node_or_null("/root/NpcRegistry")
+		if reg != null and not bool(reg.call("is_unlocked", String(nid))):
+			continue
 		var at: Vector3 = nd.pos
 		var face: float = nd.facing
 		var anchor := String(nd.anchor)

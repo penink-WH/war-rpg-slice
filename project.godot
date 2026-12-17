@@ -14,6 +14,8 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameManager="*res://scripts/core/GameManager.gd"
+NpcRegistry="*res://scripts/core/NpcRegistry.gd"
+QuestSystem="*res://scripts/core/QuestSystem.gd"
 ScreenshotMode="*res://scripts/core/ScreenshotMode.gd"
 RingFx="*res://scenes/fx/RingFx.tscn"
 HitStop="*res://scripts/fx/HitStop.gd"

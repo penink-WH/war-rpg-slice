@@ -165,6 +165,11 @@ func _update_quest() -> void:
 		GameManager.RELICS_REQUIRED]
 	if boss_alive:
 		quest += "｜亡靈將領仍在場上"
+	# 進行中任務（iter-37）：QuestSystem 的 ACTIVE 任務附加在列尾。
+	# HUD 每幀刷（本函式由 _process 驅動），任務事件不需要額外接線
+	var active := _active_quests_text()
+	if active != "":
+		quest += "\n" + active
 	quest_label.text = quest
 	# 分批出場氛圍提示：場外還凍著備援波時，任務列下方淡字提醒
 	# 「深處還有敵人」——放行那一刻計數減一，文字自動消失。
@@ -173,6 +178,28 @@ func _update_quest() -> void:
 		var queued := _queued_enemies()
 		wave_hint_label.text = "" if queued <= 0 else \
 			("骷髏深處還有動靜…（%d）" % queued)
+
+
+## 進行中任務清單（iter-37）："名稱 進度/目標（可交付）"逐行。
+## QuestSystem 不在（舊測試局）回空字串——HUD 對任務系統零硬依賴
+func _active_quests_text() -> String:
+	var qs := get_node_or_null("/root/QuestSystem")
+	if qs == null:
+		return ""
+	var lines: Array = []
+	for id in qs.defs:
+		var stage: StringName = qs.call("get_stage", String(id))
+		if stage != &"ACTIVE" and stage != &"COMPLETE":
+			continue
+		var q: Resource = qs.defs[id]
+		var line := String(q.display_name)
+		if int(q.goal_count) > 1 or String(q.goal_type) == "kill":
+			line += " %d/%d" % [qs.call("get_progress", String(id)),
+				int(q.goal_count)]
+		if stage == &"COMPLETE":
+			line += "（可交付）"
+		lines.append(line)
+	return "\n".join(PackedStringArray(lines))
 
 
 ## 場外佇列（未出場）敵數。只認目前場景、且「首批已生成完毕」的

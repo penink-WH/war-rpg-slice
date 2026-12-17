@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="NpcDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/NpcDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"elder_maeve"
+display_name = "村長梅芙"
+region = &"outskirts"
+anchor = &"spawn"
+pos = Vector3(-6, 0, 6)
+facing = -1.5708
+model = &"MAGE"
+dialogue = {
+	"start": {
+		"text": "冒險者，村子的委託板都空了——大家都指望你。左邊是衛兵、右邊是鐵匠，高地還有位隱士。把事情一件件辦完吧。",
+		"choices": [
+			{"text": "委託板上有什麼？", "next": "board"},
+			{"text": "亡靈將領是什麼？", "next": "warlord"}
+		]
+	},
+	"board": {
+		"text": "衛兵要人清城門外的骷髏；商人丟了傳家的掛飾。你先從他們開始，其餘的，辦著辦著就來了。",
+		"next": "warlord"
+	},
+	"warlord": {
+		"text": "聖戰年代的將領，死後被結界困在競技場。聖物收齊十二枚，它的大門才會開——在那之前，誰也進不去。"
+	}
+}

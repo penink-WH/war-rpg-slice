@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="QuestDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/QuestDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"guard_watch"
+display_name = "城門的警報"
+description = "衛兵阿爾迪克請求你清除城門外遊蕩的骷髏——三具，一隻都不能放過。"
+npc_id = &"guard_aldic"
+goal_type = "kill"
+goal_target = "warrior"
+goal_count = 3
+xp_reward = 60
+gold_reward = 0
+turn_in_text = "三具骷髏…幹得漂亮。城門終於能喘口氣了。"

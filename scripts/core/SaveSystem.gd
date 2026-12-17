@@ -29,6 +29,10 @@ static func save_game(player: Node, gm: Node, region_id: String = "") -> bool:
 		# iter-35 多區化：記錄玩家所在區（讀檔回到該區入口）。
 		# 空字串＝呼叫端無 WorldDirector（舊測試局），讀檔預設 arena
 		"region": region_id,
+		# iter-37 任務帳：階段＋進度（QuestSystem snapshot），NPC 解鎖名冊
+		# （任務已解鎖的 id，正向日誌）。呼叫端無 QuestSystem（舊測試局）時不寫欄
+		"quests": _quests_snapshot(),
+		"npcs_unlocked": _npcs_unlocked(),
 	}
 	if player != null and is_instance_valid(player):
 		data["player_hp"] = player.hp
@@ -43,6 +47,24 @@ static func save_game(player: Node, gm: Node, region_id: String = "") -> bool:
 
 
 ## 讀檔回傳資料 dict；無檔或損壞回 null。
+## iter-37：任務／NPC 名冊是 autoload（--script 模式下不在全域命名空間，
+## static 內一律經 SceneTree 取）。缺系統時寫空帳，讀檔端容忍缺欄。
+static func _quests_snapshot() -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	var qs := tree.root.get_node_or_null("QuestSystem") if tree != null else null
+	if qs == null:
+		return {}
+	return qs.call("snapshot")
+
+
+static func _npcs_unlocked() -> Array:
+	var tree := Engine.get_main_loop() as SceneTree
+	var ns := tree.root.get_node_or_null("NpcRegistry") if tree != null else null
+	if ns == null:
+		return []
+	return ns.call("unlocked_ids")
+
+
 static func load_game() -> Variant:
 	if not has_save():
 		return null
@@ -61,6 +83,10 @@ static func load_game() -> Variant:
 
 
 ## 讀檔後套用到 GameManager 與主角（怪物/聖物清場重建由呼叫端負責）。
+## ★ iter-37：任務／NPC 回填不在這裡——Main 讀檔路徑走
+## apply_loaded_progress、不走本函式，回填必須在「重建任何節點之前」完成
+## （WorldDirector 佈點要查 NpcRegistry）。由 Main 在進區前直接呼叫
+## apply_quest_state(data)。
 static func apply_to_game(data: Variant, player: Node, gm: Node) -> void:
 	if data == null:
 		return
@@ -70,3 +96,24 @@ static func apply_to_game(data: Variant, player: Node, gm: Node) -> void:
 		int(data.get("relics_collected", 0)))
 	if player != null and is_instance_valid(player) and player.has_method("restore_vitals"):
 		player.restore_vitals(float(data.get("player_hp", 100.0)), float(data.get("player_mana", 50.0)))
+
+
+## iter-37：任務階段＋NPC 解鎖回填（缺欄＝舊檔，維持開局態）。
+## QuestSystem/NpcRegistry 是 autoload——--script 模式不在命名空間，
+## 一律經樹取（SaveSystem 是靜態工具類，借 SceneTree.root）。
+static func apply_quest_state(data: Variant) -> void:
+	if data == null:
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return
+	var qs := tree.root.get_node_or_null("QuestSystem")
+	if qs != null:
+		var qv: Variant = data.get("quests", {})
+		if qv is Dictionary and not (qv as Dictionary).is_empty():
+			qs.call("restore_all", qv)
+	var ns := tree.root.get_node_or_null("NpcRegistry")
+	if ns != null:
+		var nv: Variant = data.get("npcs_unlocked", [])
+		if nv is Array:
+			ns.call("apply_unlocked", nv)

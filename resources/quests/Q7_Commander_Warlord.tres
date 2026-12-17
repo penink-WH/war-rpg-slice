@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="QuestDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/QuestDef.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"warlord_end"
+display_name = "聖戰的終局"
+description = "所有委託都办了。最後一件——進入競技場，終結亡靈將領。"
+npc_id = &"guard_aldic"
+goal_type = "kill"
+goal_target = "boss"
+goal_count = 1
+xp_reward = 400
+gold_reward = 0
+requires = Array[StringName]([&"blacksmith_culling", &"scholar_relic", &"merchant_locket"])
+turn_in_text = "將領倒了……聖戰終於結束了。歷史會記住你的名字。"
