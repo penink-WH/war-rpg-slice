@@ -2368,6 +2368,11 @@ func _rs_inventory() -> void:
 			_rs_inv_probe.call("open_panel")
 			_rs_inv_probe.set("_selected", "blade_warlord")
 			_rs_inv_probe.call("_refresh")
+		if _rs_inv_probe != null and is_instance_valid(_rs_inv_probe):
+			# ★ run49-53 五輪踩雷定案：不掃樹猜尺寸了——_panel 就是腳本成員，
+			# 直接拿。ready 當幀 size 未生效、open 之後排版又重算——每幀釘、
+			# 排佇列前再釘，存檔幀一定對（見 _place_rs_inv_panel 的錨點根因）
+			_fix_rs_inv_panel(_rs_inv_probe.get("_panel"), get_viewport().get_visible_rect().size)
 		if _rs_tick < 15:
 			return
 		# 面板是全屏 Control，背景機位低角度英雄構圖即可（同對話步）
@@ -2425,21 +2430,30 @@ func _on_rs_inv_ready(dup: Node) -> void:
 			r.position = Vector2.ZERO
 			r.size = vp_sz
 			break
-	_place_rs_inv_panel(c, vp_sz)
+	# ★ run52 定案：_ready 時 _build_ui 才剛建完節點，custom_minimum_size
+	# 還沒進 size、手工 position 又被排版洗回——ready 當幀怎麼釘都沒用，
+	# 內層 _panel 改每幀 _fix_rs_inv_panel（見步 4）。這裡只釘外層 root
+	pass
 
 
-## run51 目視定案：內層 _panel 的 position(-460,-280) 是 _build_ui 手動設的
-## （CENTER 錨置中偏移），size 要排版後才有意義——用 custom_minimum_size
-## >800 且負 position 認出它，直接釘視窗正中（正值蓋掉錨偏移）
-func _place_rs_inv_panel(node: Node, vp_sz: Vector2) -> void:
-	for kid in node.get_children():
-		if kid is Control:
-			var k := kid as Control
-			if k.custom_minimum_size.x > 800.0 and k.position.x < 0.0:
-				k.position = (vp_sz - k.custom_minimum_size) * 0.5
-				return
-		if kid is Node:
-			_place_rs_inv_panel(kid, vp_sz)
+## ★ run49-53 五輪踩雷定案：InventoryPanel 外層 root（掛 CanvasLayer 時
+## 尺寸停在 minimum）＋內層 _panel（PRESET_CENTER 錨點根本不是 0.5、
+## 手工 position 被排版洗回）→ 巡拍期把 root 釘全 rect、_panel 一次寫齊
+## 錨點 (0.5,0.5)＋offset ±sz/2，面板穩在視窗正中
+func _fix_rs_inv_panel(panel: Control, vp_sz: Vector2) -> void:
+	if panel == null or not is_instance_valid(panel):
+		return
+	var sz := panel.custom_minimum_size
+	if sz.x < 100.0:
+		sz = panel.size
+	panel.set_anchor(SIDE_LEFT, 0.5)
+	panel.set_anchor(SIDE_TOP, 0.5)
+	panel.set_anchor(SIDE_RIGHT, 0.5)
+	panel.set_anchor(SIDE_BOTTOM, 0.5)
+	panel.offset_left = -sz.x * 0.5
+	panel.offset_top = -sz.y * 0.5
+	panel.offset_right = sz.x * 0.5
+	panel.offset_bottom = sz.y * 0.5
 
 
 func _rs_nail_dialog_cam() -> void:
