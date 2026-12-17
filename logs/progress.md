@@ -483,3 +483,29 @@
 - 新增第 7 個 NPC：VillageElder.tres（村長梅芙，outskirts）；npc_dialog_test
   斷言同步（outskirts 4、catacomb 1＝學者預設鎖）。
 - 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **24/24 PASS**。
+
+## iter-38c（2026-12-17 夜）：牆面角度修復（checklist #25，使用者回報）
+- **Bug**：`RegionBuilder._wall_run` 用 `Vector2(dir.x, dir.y).angle() + PI/2`
+  算牆 yaw。dir 在 XZ 平面（dir.y 恆 0），沿 X 的牆（南北牆＝入場門那面
+  與對面）全轉 90°、沿 Z 的碰巧對。
+- **修法**：`rot := atan2(-dir.z, dir.x)`（Godot 右手系：沿 X→0、沿 Z→∓PI/2），
+  `_add_box_collision()` 加 rot_y 參數，牆碰撞盒 `body.rotation.y = rot`
+  與模型同步旋轉（舊盒恆朝 +X，沿 Z 牆的碰撞是橫 90° 的——一并修好）。
+  城門模型（outskirts 側牆門 rot=PI/2 等）本來就對，未動。
+- **測試**：新增 tests/wall_align_probe.gd（第 25 項）——三程序化區實生成，
+  牆碰撞盒 ↔ 模型本體同位同 yaw（比對用 XZ 平面：盒 y=1.0s、模型 y=0，
+  高度不可比——實測踩坑）、rot 軸對齊、盒 world 長軸（局部長邊 X 經
+  body 旋轉）落在牆列方向、城門本體 world AABB 長軸不橫通道且與 6m 內
+  牆列同 rot。負向自測：`--script tests/wall_align_probe.gd -- --inject-bad`
+  注入舊 bug 指紋（X 向牆模型 yaw +PI/2）→ 必 FAIL（實測 16 項），
+  證明探針抓得到這次回報。
+- 踩雷：--script 模式 preload RegionBuilder（依賴 GameManager autoload）
+  必噴 Compile Error——沿用 nav_reach_probe 的 set_script duck 慣例；
+  穿門射線驗法不可行（門洞本就無碰撞、4.7m 命中是邊界無形牆），改純
+  盒/AABB 幾何驗證。
+- 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **25/25 PASS**；
+  --region-shots 重拍四區截圖目視確認：outskirts 南北牆＋東西牆整排沿
+  直線、門洞與牆列同線；catacomb 迷宮隔牆與外圈牆全部沿軸、南門正對
+  出生區；highlands 外圈牆與柱陣整齊。截圖中「城門外圍」標籤的 arena
+  步是巡拍換場瞬间的滯後標籤（iter-38 已知），與本修復無關。
+- Android（舊 #20）依使用者 18:40 指示作廢：只做 macOS。

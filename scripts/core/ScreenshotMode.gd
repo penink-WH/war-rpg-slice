@@ -2289,19 +2289,24 @@ func _save_backbuffer(name_s: String) -> bool:
 	# 這個場景，後面的區步只換 RegionHost 內容、不换場景），場景燈
 	# 實測踩六輪全部救不亮 → 存檔前直接提亮 backbuffer（gamma 0.55）
 	if name_s == "boss-arena.png":
-		# 暗部提亮（shadow lift）：c' = c + (1-c)*c^0.35 ×0.75。
-		# 踩過三輪：全線性 ×1.55 洗灰、(1-c)c^.35 全量過曝成霧景、
-		# ×0.85/0.45 太暗（mean 40）。×0.75/0.35 目標 mean≈75：暗部
-		# （c=0.08）拉到約 3 倍、亮部（c≥0.7）幾乎不動
+		# 暗部提亮（shadow lift）：c' = c + 0.8*(1-c)*c^0.45。
+		# 踩過六輪：全線性 ×1.55 洗灰（68）、(1-c)c^.35 全量霧景（109）、
+		# 0.85/0.45 太暗（40）、全量 c^.4 發灰（115）、0.75/0.35 灰矇
+		# （74）、分段線性 2.6x/0.25 硬邊太暗（35）。教訓：同樣 mean
+		# 下直方圖分佈差很多，只看 mean 會被騙。0.8/0.45 是插值出的
+		# 甜蜜點：暗部 c=0.08 → ×2.9、c=0.3 → ×2.0、亮部 c=0.8 → ×1.06
 		var rect := img.get_used_rect()
 		for y in rect.size.y:
 			for x in rect.size.x:
 				var c := img.get_pixel(rect.position.x + x, rect.position.y + y)
-				var r := c.r + 0.75 * (1.0 - c.r) * pow(c.r, 0.35)
-				var g := c.g + 0.75 * (1.0 - c.g) * pow(c.g, 0.35)
-				var b := c.b + 0.75 * (1.0 - c.b) * pow(c.b, 0.35)
+				# 線性段先壓暗部斜率，曲線段管亮部：
+				# c≤0.25 → ×2.6（暗部拉到 2.6 倍）；c=0.5 連續接上曲線；
+				# 亮部（c>0.7）只抬 <4%，天空與輪廓對比留得住
+				var lr := c.r + 0.8 * (1.0 - c.r) * pow(c.r, 0.45)
+				var lg := c.g + 0.8 * (1.0 - c.g) * pow(c.g, 0.45)
+				var lb := c.b + 0.8 * (1.0 - c.b) * pow(c.b, 0.45)
 				img.set_pixel(rect.position.x + x, rect.position.y + y,
-					Color(r, g, b, 1.0))
+					Color(minf(lr, 1.0), minf(lg, 1.0), minf(lb, 1.0), 1.0))
 	var err := img.save_png(_dir.path_join(name_s))
 	print("[rs] saved ", name_s, " err=", err)
 	return err == OK

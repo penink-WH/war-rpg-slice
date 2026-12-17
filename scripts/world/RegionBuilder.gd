@@ -255,10 +255,11 @@ func _add_invisible_wall(pos: Vector3, size_x: float, size_z: float, height := 4
 	terrain_root.add_child(body)
 
 
-func _add_box_collision(pos: Vector3, size: Vector3) -> void:
+func _add_box_collision(pos: Vector3, size: Vector3, rot_y := 0.0) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.position = pos
+	body.rotation.y = rot_y
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
@@ -275,7 +276,11 @@ func _wall_run(from: Vector3, to: Vector3, gap_at := Vector3.INF, wall_path := W
 	if length < 0.5:
 		return
 	var dir := seg / length
-	var rot := Vector2(dir.x, dir.y).angle() + PI / 2.0
+	# ★ iter-38c 修復：方向在 XZ 平面（dir.y 恆 0），舊式
+	#   Vector2(dir.x, dir.y).angle() + PI/2 讓沿 X 的牆（南北牆／
+	#   城門那面與對面）全轉 90°、沿 Z 的碰巧對。
+	#   正確 yaw（Godot 右手系）：atan2(-dir.z, dir.x)——沿 X：0；沿 Z：∓PI/2。
+	var rot := atan2(-dir.z, dir.x)
 	var step := 4.0 * scale_v
 	var n := int(length / step)
 	for i in n + 1:
@@ -288,9 +293,10 @@ func _wall_run(from: Vector3, to: Vector3, gap_at := Vector3.INF, wall_path := W
 			model = WALL_BROKEN if randf() < 0.6 else WALL_CRACKED
 		_add_model(props_root, model, Vector3(p.x, 0, p.z), rot, scale_v)
 		if with_collision:
+			# 碰撞盒（預設長邊沿 X）與模型同一個 yaw，才不會斜 90°
 			_add_box_collision(
 				Vector3(p.x, 1.0 * scale_v, p.z),
-				Vector3(4.0 * scale_v, 2.0 * scale_v, 0.5))
+				Vector3(4.0 * scale_v, 2.0 * scale_v, 0.5), rot)
 
 
 ## 鋪一片 SIDE×SIDE 的地磚（實地磚 glb，稀疏網格＋底板兜底）

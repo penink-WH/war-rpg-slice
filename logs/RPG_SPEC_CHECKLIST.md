@@ -24,7 +24,7 @@
 | 17 | 存檔 | 世界狀態 + 祭壇自動存檔 | ✅ 達標：region 欄位＋讀檔落區（非 arena 吞局契約）＋邊界局全圖帳同態 | save_test／region_load_test／won_boundary_probe PASS |
 | 18 | 多人區網 | 2 人可連、看得到彼此、同步血量 | 0 | |
 | 19 | 多人雲端 | 6 碼房間 + 設定文件 + 自動退回 | 0 | |
-| 20 | Android APK | build/android/WarRPGSlice.apk 可安裝、觸控可玩 | APK 可安裝；TouchControls 已掛（實機觸控待驗） | build/android/WarRPGSlice.apk 74.5MB、apksigner OK；scripts/ui/TouchControls.gd |
+| — | ~~Android APK~~ | **不做**（使用者 18:40 指示：只做 macOS） | — | — |
 | 21 | 測試 | tools/run_tests.sh 全 PASS（含新系統） | 24 PASS（含 quest_test 任務全流程） | run_tests.sh |
 | 22 | 官網 | 玩法／按鍵／觸控／多人／≥8 截圖／APK 下載 | v0.1.0 版 | |
 
@@ -34,3 +34,6 @@
   NPC 村長、HUD 任務追蹤。24/24 PASS。
 - 下一輪（iter-38）：成長＋經濟（等級/EXP/升級/金幣/商人買賣）＋
   裝備背包（≥15 件、3 部位、稀有度、掉落表）。
+| 23 | 個人介面 | 玩家名稱／頭像徽章／統計／等級屬性／存檔槽（自動1+手動1）／設定，存 `user://profile.cfg` | 0 | |
+| 24 | 世界精緻化 | 4 區視覺可辨（墓穴有頂與火光、高地祭壇、外圍城門營地、競技場觀眾席）、互動設施（寶箱／補血泉／祭壇存檔）、截圖無黑無糊 | 未做 | |
+| 25 | 場地牆面角度 | 各區周邊牆（含入場門那一面與對面）方向正確、不轉 90° | ✅ 達標（iter-38c）：`_wall_run` rot 改 `atan2(-dir.z, dir.x)`（沿 X→0、沿 Z→∓PI/2），碰撞盒 `rotation.y` 同步；四區牆＋城門對齊，巡拍截圖目視確認 | tests/wall_align_probe.gd（牆盒↔模型同位同角、world 長軸沿牆、城門與牆列同 rot；附 `--inject-bad` 負向自測注入舊 bug 必 FAIL）列入 run_tests.sh **25/25 PASS** |
