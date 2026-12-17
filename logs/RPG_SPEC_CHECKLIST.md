@@ -1,6 +1,6 @@
 # RPG 規格達標清單（每輪更新，最後一欄寫證據）
 
-最後更新：iter-39（12-17 晚）
+最後更新：iter-39 收尾（12-17 晚）——巡拍定稿、官網 v0.2.0、交付文件
 判斷標準：這是一款「能玩 30 分鐘以上的 RPG」，不是一間房打幾隻怪。
 
 | # | 項目 | 最低標 | 現況 | 證據（檔案／測試／截圖） |
@@ -25,8 +25,8 @@
 | 18 | 多人區網 | 2 人可連、看得到彼此、同步血量 | 0 | |
 | 19 | 多人雲端 | 6 碼房間 + 設定文件 + 自動退回 | 0 | |
 | — | ~~Android APK~~ | **不做**（使用者 18:40 指示：只做 macOS） | — | — |
-| 21 | 測試 | tools/run_tests.sh 全 PASS（含新系統） | 26 PASS（含 gear_test 装备系统全流程） | run_tests.sh |
-| 22 | 官網 | 玩法／按鍵／觸控／多人／≥8 截圖／APK 下載 | v0.1.0 版 | |
+| 21 | 測試 | tools/run_tests.sh 全 PASS（含新系統） | ✅ 達標：26 PASS（含 gear_test 装备系统全流程） | run_tests.sh |
+| 22 | 官網 | 玩法／按鍵／多人誠實標／≥8 截圖／macOS 下載（Android 依 18:40 指示作廢） | ✅ 達標：暗色金邊官網——9 張 run35 巡拍截圖、按鍵表（WASD/Shift/滑鼠/左/E/空白/F/Esc/R，全為實作鍵）、多人區誠實標「尚未實作」＋docs/MULTIPLAYER_SETUP.md 連結、下載區僅 macOS DMG/ZIP、已知問題 | site/index.html＋site/img/*.jpg×9；https://war-rpg-slice.pages.dev |
 
 ## 本輪要做（agent 自己填下一個最小增量）
 - iter-39 已完成：#9 裝備系統（15 件 .tres、3 部位、3 稀有度、掉落表、

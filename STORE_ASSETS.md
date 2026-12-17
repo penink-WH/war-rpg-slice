@@ -1,5 +1,21 @@
 # Steam 商店素材清單（草稿）
 
+## v0.2.0 巡拍截圖（1920×1080，`store/screenshots/`）
+
+`godot --path . -- --region-shots --shots-dir <dir>` 一輪拍齊 9 張（run35 版）：
+
+| 檔案 | 內容 |
+|---|---|
+| region-1-arena.png | 聖淵競技場（起始區） |
+| region-2-outskirts.png | 城門外圍（程序化區） |
+| region-3-catacomb.png | 地下墓穴 |
+| region-4-highlands.png | 祭壇高地 |
+| boss-arena.png | 骷髏王 BOSS 正面特寫（高機位俯角，自適應提亮） |
+| dialog-accept.png / dialog-turnin.png | NPC 對話（接取／交付任務） |
+| skill-cooldown.png / hud-quests.png | HUD：技能冷卻／任務追蹤 |
+
+同一批圖的 960px JPG 版在 `site/img/`（官網用）。
+
 ## 名稱與文案
 - 遊戲名稱（中）：聖戰遺蹟
 - 遊戲名稱（英）：War RPG Slice

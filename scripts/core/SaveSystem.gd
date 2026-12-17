@@ -120,14 +120,11 @@ static func apply_quest_state(data: Variant) -> void:
 		return
 	var inv := tree.root.get_node_or_null("InventorySystem")
 	if inv != null:
-		var iv: Variant = data.get("inventory", {})
-		if iv is Dictionary and not (iv as Dictionary).is_empty():
-			inv.call("restore", iv)
-		# ★ 不在這裡 apply_to 玩家：本函式在 Main._ready 同步段、玩家
-		# _enter_hook 之前呼叫（Player 節點此時可能還沒就緒）。契約是
-		# 「回填先於建玩家」——玩家 _enter_hook 自己會讀存量並 apply_to，
-		# 且其基準守門（equipment_hook_count()==0）依賴此刻鉤子未掛。
-		# 踩坑紀錄：在這裡搶先 apply_to 會把髒值寫進共享 stats 且基準記不下。
+		# iter-39：背包回填已移到 InventorySystem._ready——autoload 啟動就從
+		# 磁碟存檔回填，必早於任何玩家 _enter_hook（基準守門依賴此刻
+		# equipment_hook_count()==0）。這裡不再重複 restore：data 只是本次
+		# 讀檔快照，同局中途覆寫運行態背包反而是錯的（掉過的新裝備會被吞）。
+		pass
 	var qs := tree.root.get_node_or_null("QuestSystem")
 	if qs != null:
 		var qv: Variant = data.get("quests", {})

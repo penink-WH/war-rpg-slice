@@ -50,9 +50,16 @@ func _first_frame() -> void:
 	if _inv == null:
 		_finish()
 		return
+	# ★ 测试开局先删存档：InventorySystem._ready 现在会从磁碟回填
+	# （iter-39 读档修复），前置测试段与玩家闭环都要「从零」的背包，
+	# 任何残留 save1.json（其他测试写的）都会污染基准守门。
+	var du := DirAccess.open("user://")
+	if du != null and du.file_exists("save1.json"):
+		du.remove("save1.json")
 	_test_defs()
 	_test_drop_table()
 	_test_save_roundtrip_logic()
+	_test_save_autoload_restore()
 	# ★ 玩家数值闭环要「从零」的背包状态：上面三段把 owned/gold 弄髒了，
 	#   而 _enter_hook 的基准守门读 equipment_hook_count()==0——髒背包若
 	#   已有玩家挂着装备线，基准就记不下（踩坑：base_atk 量到 1.08）。
@@ -248,6 +255,44 @@ func _test_save_roundtrip_logic() -> void:
 	_check(not bool(_inv.call("is_owned", "not_an_item")), "未知 id 未被丢弃")
 	_check(String(_inv.call("equipped_id_in", &"armor")) == "sword_bronze",
 		"合法装备被误清洗")
+
+
+## 5b. 读档回填端到端（iter-39 修复回归）：InventorySystem._ready 必须
+## 在 autoload 阶段就把磁碟存档的金币/持有/装备回填——否则玩家 _enter_hook
+## 接線時背包是空的，存檔裝備永遠不上身（實測：atk 1.0 應 1.35）。
+## 做法：寫帶裝備的存檔 → 手動重跑 _ready（模拟引擎重启 autoload）→ 查账本。
+func _test_save_autoload_restore() -> void:
+	var js := JSON.new()
+	var data := {
+		"version": 1,
+		"relics_collected": 0, "monsters_total": 20, "monsters_killed": 3,
+		"player_hp": 120.0, "player_mana": 80.0,
+		"quests": {}, "npcs_unlocked": [], "region": "arena",
+		"inventory": {
+			"gold": 33,
+			"owned": ["blade_warlord", "plate_crypt"],
+			"equipment": {"weapon": "blade_warlord",
+				"armor": "plate_crypt", "trinket": ""},
+		},
+	}
+	var f := FileAccess.open("user://save1.json", FileAccess.WRITE)
+	f.store_string(js.stringify(data))
+	f.close()
+	_inv.call("_ready")  # 模拟 autoload 重启：从磁碟回填
+	_check(int(_inv.call("gold_amount")) == 33,
+		"autoload 回填金币错误 %d" % _inv.call("gold_amount"))
+	_check(String(_inv.call("equipped_id_in", &"weapon")) == "blade_warlord",
+		"autoload 回填装备错误")
+	_check(bool(_inv.call("is_owned", "plate_crypt")), "autoload 回填持有错误")
+	# 清理：删檔＋重置回空背包（后续段落要从零态）
+	var du := DirAccess.open("user://")
+	if du != null and du.file_exists("save1.json"):
+		du.remove("save1.json")
+	_inv.set("gold", 0)
+	_inv.set("owned", {})
+	_inv.call("unequip", &"weapon")
+	_inv.call("unequip", &"armor")
+	_inv.call("unequip", &"trinket")
 
 
 func _finish() -> void:

@@ -36,9 +36,14 @@ open "~/Games/War RPG Slice.app"
 | 暫停選單（存檔/設定） | Esc |
 | 結算後重開 | R |
 
-## 玩法（垂直切片）
-擊敗競技場內的骷髏戰士與黑暗法師、拾取 3 件聖物即勝利；HP 歸零則失敗。
-進度自動記錄：暫停選單可存檔，主選單「繼續遊戲」讀檔；音量/靈敏度在設置面板調整後持久化。
+## 玩法（v0.2.0 垂直切片）
+四個區域（聖淵競技場／城門外圍／地下墓穴／祭壇高地）以傳送門連通。
+跟隨 HUD 任務追蹤推進主線（7 個任務：主線 3＋支線 4），與 7 位 NPC
+按 F 對話（打字機＋選項分支），擊敗骷髏王完成「聖戰的終局」即勝利；
+HP 歸零則失敗。擊敗怪物有機率掉落 15 件戰利品（武器／護甲／飾品、
+3 稀有度），拾得自動強化攻擊／防禦／魔力並隨存檔保存（背包 UI 在下一版）。
+進度記錄：暫停選單可存檔／讀檔（含所在區域與任務進度），
+音量/靈敏度在設置面板調整後持久化。
 
 ## 測試（headless，全部應印出 PASS）
 ```bash
@@ -71,11 +76,16 @@ godot --path . -- --shots-dir logs/shots --settings-shot
 - 音效為程序化合成（原型用），正式版可換商業音庫（授權同檔維護）。
 - 怪物死亡屍體 2 秒後移除（垂直切片取捨，非物理屍體）。
 
-## 交付物（v0.1.0）
+## 多人連線（規劃中，尚未實作）
+
+v0.2.0 為單機遊戲，沒有任何多人程式碼。未來的區網直連與 6 碼房間碼
+設計規格見 `docs/MULTIPLAYER_SETUP.md`（設計文件，非功能說明）。
+
+## 交付物（v0.2.0）
 - 官網：https://war-rpg-slice.pages.dev （原始碼 `site/`，部署
   `~/.local/bin/cf-pages-deploy.sh site war-rpg-slice`）
-- GitHub Releases v0.1.0：`WarRPGSlice.dmg`（102 MB）＋ `WarRPG.zip`（97 MB）
-  https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.1.0
+- GitHub Releases v0.2.0：`WarRPGSlice.dmg`＋`WarRPG.zip`（macOS）
+  https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.2.0
 - Steam 商店素材：`store/`（四張 1080p 截圖、capsule 616x353／460x215／
   374x448、背景 1438x810），合成器 `tools/make_capsules.py`，清單見
   `STORE_ASSETS.md`。乾淨截圖重拍：

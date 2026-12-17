@@ -39,6 +39,15 @@ func _ready() -> void:
 	_scan_items()
 	for s in SLOTS:
 		equipment[s] = ""
+	# ★ 启动即回填存档装备（金币/持有）：autoload 顺序 InventorySystem
+	# 在 GameManager 之後，而任何 Main 玩家 _enter_hook 都晚於全部 autoload
+	# _ready——玩家接線時背包必已是存檔態，不需要讀檔路径再回填一次。
+	# 舊檔缺 inventory 欄＝維持開局態（空背包）。
+	var data: Variant = SaveSystem.load_game()
+	if data != null:
+		var iv: Variant = data.get("inventory", {})
+		if iv is Dictionary and not (iv as Dictionary).is_empty():
+			restore(iv)
 	var gm := get_node_or_null("/root/GameManager")
 	if gm != null:
 		if gm.has_signal("monster_died"):

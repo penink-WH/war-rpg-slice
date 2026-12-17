@@ -538,3 +538,33 @@
   量到髒值——踩坑）。另以臨時 probe 驗 SaveSystem 真檔端到端（存 77 金
   ＋sword_knight → 清場 → 讀回全對，檔已刪）。
 - 驗證：--check-only 0 SCRIPT ERROR；run_tests.sh **26/26 PASS**。
+
+## iter-39 收尾（12-17 晚）— 巡拍定稿＋官網/交付文件 v0.2.0
+- **boss-arena 提亮定稿（自適應，第十輪）**：線性 ×(70/255)/raw、clamp
+  [1.15, 6]，raw<45/255 才抬。曲線族（shadow-lift）全滅：同一支代碼兩次
+  run 原始 mean 7→105（選單背景相位不定），固定曲線不是過曝就是灰矇
+  （std 10）；線性倍增保 std。run35 實測 raw 15.3 → scale 4.58 →
+  mean 70.2 / std 15.0，目視 BOSS 正面＋拱門完整。機位改高機位俯角
+  (-0, 6.5, -10.5)→(0, 1.6, 1.5)：run34 的 (-2,3,-9) 被松樹擋半張臉。
+- 巡拍 run35：9/9 張 mean 70–132 全 OK；store/screenshots/ 歸檔 9 張
+  1080p PNG、site/img/ 重製 9 張 960px JPG（舊 run27 版作廢）。
+- 官網 v0.2.0：僅 macOS（APK/觸控依 18:40 指示已移除）、戰利品特色卡、
+  已知問題更新、多人區連結 docs/MULTIPLAYER_SETUP.md（新建：誠實聲明
+  「v0.2.0 零多人程式碼」＋ENet/High-level API 設計規格與改動點清單）。
+- 文件：README_BUILD.md 玩法改 v0.2.0（四區/7 任務/戰利品）＋多人規劃
+  節＋交付物 v0.2.0；STORE_ASSETS.md 補 9 張巡拍截圖表；checklist #21
+  （26/26）#22（官網）標 ✅。
+- 驗證：--check-only（--quit-after 300）0 error；run_tests.sh 26/26 PASS；
+  .app smoke（--shots-dir）0 SCRIPT ERROR。
+- **讀檔装备修复（iter-39 补丁）**：实机探针发现读档局存檔装备永不上身
+  （atk 1.0 应 1.35）——存档只在选单「继续游戏」路径被读，而该路径的
+  apply_quest_state 为守门时序删掉了 restore，玩家 _enter_hook 看到的
+  背包永远是空的。修法：InventorySystem._ready（autoload 启动，必早于
+  任何玩家 _enter_hook）直接 SaveSystem.load_game() 回填；apply_quest_state
+  不再重复 restore（同局中途覆写运行态背包反而吞掉新掉的装备）。
+  探针实测 atk=1.35 / max_hp=570 / defense=0.2 / gold=33 全中。
+  gear_test 新增 _test_save_autoload_restore（写档→重跑 _ready→查账本）
+  ＋开局先删残留 save1.json（防其他测试写档污染）。26/26 PASS 复跑确认
+  （slam_probe 一次 FAIL 为 flaky，单跑两次＋整套复跑均 PASS）。
+- 下一輪（iter-40）：#10 背包 UI（資料層 owned_ids/equip/unequip/
+  bonus_totals 已就緒）。
