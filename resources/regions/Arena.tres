@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"arena"
 display_name = "聖淵競技場"
-spawn_point = Vector3(0, 0.1, -6)
+spawn_point = Vector3(0, 0.1, 0)
 neighbor_ids = Array[StringName]([&"outskirts"])
 portal_positions = Array[Vector3]([Vector3(0, 0, 8.4)])
 built = true

@@ -7,6 +7,7 @@ var _timer := 0.0
 var _done := false
 var _duration := 1.0
 var _ab: AbilityData = null
+const AbilityFx := preload("res://scripts/fx/AbilityFx.gd")
 
 
 func enter(_event: Variant = null) -> void:
@@ -38,6 +39,12 @@ func update(delta: float) -> void:
 func _resolve(ab: AbilityData, p: PlayerController) -> void:
 	if ab.attack_type == &"buff":
 		p.cast_shield(ab.shield_amount, ab.shield_duration)
+		# 金色護盾罩跟著玩家＋胸口閃光＋火星
+		AbilityFx.shield_wall(char.get_tree(), p, ab.shield_duration)
+		AbilityFx.flash(char.get_tree(), p.global_position + Vector3(0, 1.05, 0),
+			Color(1.0, 0.82, 0.38), 0.85, 6.0)
+		AbilityFx.burst(char.get_tree(), p.global_position + Vector3(0, 1.0, 0),
+			Color(1.0, 0.84, 0.42), 26, 4.0, 0.22)
 		Sfx.play_at(&"pickup", p.global_position, -4.0, 0.8)
 		popup_label(p, "盾墙")
 	elif ab.attack_type == &"heal":
@@ -48,6 +55,10 @@ func _resolve(ab: AbilityData, p: PlayerController) -> void:
 		var ft := char.get_node_or_null("/root/FloatingTexts")
 		if ft != null and healed > 0.0:
 			ft.call("popup_heal", p, healed)
+		# 聖光柱＋金色光環＋上升光粒
+		AbilityFx.heal(char.get_tree(), p.global_position)
+		AbilityFx.flash(char.get_tree(), p.global_position + Vector3(0, 1.0, 0),
+			Color(1.0, 0.86, 0.45), 0.8, 6.0)
 		Sfx.play_at(&"pickup", p.global_position, -3.0, 1.15)
 
 

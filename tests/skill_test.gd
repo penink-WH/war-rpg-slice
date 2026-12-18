@@ -203,7 +203,7 @@ func _run() -> void:
 	var off_path := warrior.instantiate()
 	scene.add_child(off_path)
 	await process_frame
-	var fwd := -Vector3(player.global_transform.basis.z)
+	var fwd := Vector3(player.global_transform.basis.z)  # 模型正面＝+Z（2026-12-18 修正）
 	fwd.y = 0.0
 	fwd = fwd.normalized()
 	on_path.global_position = player.global_position + fwd * 2.5

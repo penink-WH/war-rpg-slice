@@ -280,12 +280,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GameManager.state != GameManager.AppState.PLAYING:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		# ★ 2026-12-18：捕捉滑鼠瞬間系統送的一次性大位移（游標被搬回中心）
+		# 會把視角甩到地面/天空。超過合理單幀位移直接忽略。
+		if event.relative.length() > 220.0:
+			return
 		if cam_pivot != null:
 			cam_pivot.rotation.y -= event.relative.x * mouse_sensitivity
-			rotation.y = cam_pivot.rotation.y
+			# 不再把身體強制轉成相機朝向（會跟 MoveState.face_direction 打架，
+			# 側走時身體被滑鼠一直甩）：移動由 face_direction 轉向，施法在
+			# try_cast 面向相機前方。
 			camera_yaw_changed.emit(cam_pivot.rotation.y)
+			# 滑鼠下移＝視角往下看（pivot.rotation.x 變負＝相機抬高俯視）
 			cam_pivot.rotation.x = clampf(
-				cam_pivot.rotation.x + event.relative.y * mouse_sensitivity,
+				cam_pivot.rotation.x - event.relative.y * mouse_sensitivity,
 				Constants.CAMERA_PITCH_MIN, Constants.CAMERA_PITCH_MAX)
 		return
 	if machine == null or machine.current == null:
@@ -328,7 +335,10 @@ func _physics_process(delta: float) -> void:
 	# 收集輸入方向（相機相對）
 	input_dir = Vector3.ZERO
 	input_dir.x = Input.get_axis("move_left", "move_right")
-	input_dir.z = Input.get_axis("move_back", "move_forward")
+	# ★ 相機在玩家背後、往 -Z 看：W 必須是 -Z（往畫面裡走）。舊碼
+	# get_axis("move_back","move_forward") 讓 W 往 +Z＝往相機走，角色永遠
+	# 正面朝鏡頭倒著跑（2026-12-18 實機踩雷）。
+	input_dir.z = Input.get_axis("move_forward", "move_back")
 	if input_dir.length_squared() > 1.0:
 		input_dir = input_dir.normalized()
 	if cam_pivot != null:
@@ -488,6 +498,11 @@ func can_use(ab: AbilityData) -> bool:
 func try_cast(ab: AbilityData) -> bool:
 	if not can_use(ab):
 		return false
+	# 施放攻擊/位移/增益前先面向相機前方（角色模型正面＝本地 +Z；相機
+	# 前方＝pivot 的 -Z，故身體 yaw = pivot.yaw + PI）。站樁放招不會往
+	# 背後丟火球。
+	if cam_pivot != null and ab.attack_type != &"dodge":
+		rotation.y = cam_pivot.rotation.y + PI
 	if ab.attack_type == &"dodge":
 		# 閃避不進攻擊/施法狀態：扣藍進冷卻後直接走狀態機 Dodge
 		if not spend_mana(ab.mana_cost):

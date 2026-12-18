@@ -27,20 +27,39 @@ func _ready() -> void:
 
 func _build_visual() -> void:
 	var mesh := SphereMesh.new()
-	mesh.radius = 0.28
-	mesh.height = 0.56
+	mesh.radius = 0.34
+	mesh.height = 0.68
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(1.0, 0.45, 0.1)
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.5, 0.1)
-	mat.emission_energy_multiplier = 3.0
+	mat.emission_energy_multiplier = 4.5
 	mesh.material = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	add_child(mi)
+	# 外層火暈殼（加色）：讓火球在明亮沙地上也有明顯橘紅光暈
+	var halo_mesh := SphereMesh.new()
+	halo_mesh.radius = 0.62
+	halo_mesh.height = 1.24
+	var halo_mat := StandardMaterial3D.new()
+	halo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	halo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	halo_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	halo_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	halo_mat.albedo_color = Color(1.0, 0.36, 0.06, 0.55)
+	halo_mat.emission_enabled = true
+	halo_mat.emission = Color(1.0, 0.32, 0.05)
+	halo_mat.emission_energy_multiplier = 1.8
+	halo_mat.disable_receive_shadows = true
+	halo_mesh.material = halo_mat
+	var halo := MeshInstance3D.new()
+	halo.mesh = halo_mesh
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(halo)
 	var trail := GPUParticles3D.new()
-	trail.amount = 24
-	trail.lifetime = 0.4
+	trail.amount = 34
+	trail.lifetime = 0.45
 	trail.local_coords = false
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3.ZERO
@@ -48,17 +67,17 @@ func _build_visual() -> void:
 	pm.initial_velocity_min = 0.1
 	pm.initial_velocity_max = 0.6
 	pm.gravity = Vector3.ZERO
-	pm.scale_min = 0.12
-	pm.scale_max = 0.3
+	pm.scale_min = 0.24
+	pm.scale_max = 0.58
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.6, 0.15, 0.9))
-	ramp.set_color(1, Color(0.7, 0.1, 0.0, 0.0))
+	ramp.set_color(0, Color(1.0, 0.58, 0.12, 1.0))
+	ramp.set_color(1, Color(0.75, 0.08, 0.0, 0.0))
 	var gt := GradientTexture1D.new()
 	gt.gradient = ramp
 	pm.color_ramp = gt
 	trail.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.25, 0.25)
+	quad.size = Vector2(0.52, 0.52)
 	var qm := StandardMaterial3D.new()
 	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	qm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -72,8 +91,9 @@ func _build_visual() -> void:
 	add_child(trail)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.5, 0.15)
-	light.omni_range = 4.0
-	light.omni_attenuation = 1.5
+	light.omni_range = 5.5
+	light.light_energy = 2.2
+	light.omni_attenuation = 1.4
 	add_child(light)
 
 

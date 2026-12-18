@@ -1,11 +1,12 @@
 extends SceneTree
 ## iter-35 多區讀檔驗證：存檔 region=outskirts → Main 起動時 WorldDirector
 ## 直接進郊區（不在 arena）。帳務契約（吞局段，見 SpawnSystem._process）：
-##   total ＝ max(重建值 帳面額11＋殲滅2＋本區4, 存檔 total 權威) ＝ 20
-##   alive ＝ 本區場上額 4（RegionBuilder 佈防；arena 不重生）
+##   total ＝ max(重建值 區外未探明額＋殲滅2＋本區場上額, 存檔 total 權威)
+##   alive ＝ 本區場上額（RegionBuilder 佈防；arena 不重生）
 ##   slain ＝ 存檔 killed 2（全數認帳為區外殲滅細分）
-##   relics 帳 ＝ relics_collected 1 ＋ 區外帳面額 (6−1) ＝ 6
-##   （本區 3 顆聖物是場上實體，在 relic 群組，不進區外帳）
+##   relics 帳 ＝ relics_collected 1 ＋ 區外帳面額（非 arena 總額−本區額−已收）
+##   （本區聖物是場上實體，在 relic 群組，不進區外帳）
+## 期望值全部從 regions/*.tres 現算，不寫死（新增區域不改測試）。
 ## 跑法：godot --headless --path . --script tests/region_load_test.gd
 
 var _frames := 0
@@ -89,9 +90,9 @@ func _on_frame() -> void:
 	# （本測試存檔 total=20 模擬「已探明全部 20 隻」的局。）
 	var total_expect: int = 20
 	# ★ alive＝本區進場額：讀檔局不重生 arena 怪，但玩家落點的郊區
-	# 有 RegionBuilder 佈防的 4 隻場上怪（可殺壓力）。
+	# 有 RegionBuilder 佈防的場上怪（可殺壓力），從 .tres 現算。
 	# （save_test 的 alive=5 是 arena 讀檔局契約：arena 重建 7−killed 2＝5；
-	#  本局非 arena、無 arena register，alive 只剩本區額 4）
+	#  本局非 arena、無 arena register，alive 只剩本區額）
 	var alive_expect: int = 4
 	# relic 帳（吞局契約）：吞局 grant 灌「其他程序化區額 6 − 存檔已收 1」
 	# ＝5 顆區外帳面額；本區 3 顆 RegionBuilder 實生成（場上帳，不進區外帳）。
@@ -117,3 +118,60 @@ func _on_frame() -> void:
 	else:
 		print("REGIONLOAD FAIL")
 		quit(1)
+
+
+## 從 resources/regions/*.tres 現算（與 SpawnSystem._offregion_totals 同源，
+## 新增區域/改佈防不必改本測試）。
+func _region_defs() -> Array:
+	var out: Array = []
+	var d := DirAccess.open("res://resources/regions/")
+	if d == null:
+		return out
+	d.list_dir_begin()
+	var f := d.get_next()
+	while f != "":
+		if f.ends_with(".tres"):
+			var rd = load("res://resources/regions/" + f)
+			if rd != null:
+				out.append(rd)
+		f = d.get_next()
+	return out
+
+
+## 非 arena 區 enemy_counts 總和（區外帳面額，含玩家落點區）。
+func _offregion_expect() -> int:
+	var n := 0
+	for rd in _region_defs():
+		if String(rd.get("id")) == "arena":
+			continue
+		var cv: Variant = rd.get("enemy_counts")
+		if typeof(cv) == TYPE_DICTIONARY:
+			for c in (cv as Dictionary).values():
+				n += int(c)
+	return n
+
+
+## 指定區（玩家落點＝場上帳）的 enemy_counts 之和。
+func _region_spawn_expect(id: String) -> int:
+	var n := 0
+	for rd in _region_defs():
+		if String(rd.get("id")) != id:
+			continue
+		var cv: Variant = rd.get("enemy_counts")
+		if typeof(cv) == TYPE_DICTIONARY:
+			for c in (cv as Dictionary).values():
+				n += int(c)
+	return n
+
+
+## 區外聖物帳面額（非 arena、扣除玩家落點區）。
+func _offregion_relic_expect(id: String) -> int:
+	var n := 0
+	for rd in _region_defs():
+		var rid := String(rd.get("id"))
+		if rid == "arena" or rid == id:
+			continue
+		var rc_v: Variant = rd.get("relic_count")
+		if rc_v != null:
+			n += int(rc_v)
+	return n

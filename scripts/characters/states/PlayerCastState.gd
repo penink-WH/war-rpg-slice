@@ -9,6 +9,7 @@ var _timer := 0.0
 var _spawned := false
 var _duration := 1.0
 var _ab: AbilityData = null
+const AbilityFx := preload("res://scripts/fx/AbilityFx.gd")
 
 
 func enter(_event: Variant = null) -> void:
@@ -53,10 +54,15 @@ func _spawn(ab: AbilityData, p: PlayerController) -> void:
 	var sc := char.get_tree().current_scene
 	if sc != null:
 		sc.add_child(proj)
-	var muzzle := p.global_position + Vector3(0, 1.4, 0) - Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z) * 0.6
+	# 角色模型正面＝本地 +Z（KayKit glb），面向前方時 basis.z＝朝向
+	var fwd := Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z)
+	var muzzle := p.global_position + Vector3(0, 1.1, 0) + fwd * 0.7
 	proj.global_position = muzzle
-	var dir := -Vector3(p.global_transform.basis.z.x, 0, p.global_transform.basis.z.z).normalized()
+	var dir := fwd.normalized()
 	proj.launch(dir, ab.damage, p, ab.hit_vfx)
+	# 出手火光＋火星
+	AbilityFx.flash(char.get_tree(), muzzle, Color(1.0, 0.68, 0.28), 0.6, 5.0)
+	AbilityFx.burst(char.get_tree(), muzzle, Color(1.0, 0.62, 0.22), 18, 4.5, 0.24)
 	Sfx.play_at(&"fireball_cast", muzzle, -2.0, 1.1)
 	# 施法風聲：延後到出手瞬間，與 cast 音疊層
 	Sfx.play_at(&"spell_whoosh", muzzle, -6.0, 0.9, ab.hit_delay * 0.5)
@@ -67,6 +73,9 @@ func _spawn(ab: AbilityData, p: PlayerController) -> void:
 ## → MonsterAI 的移速倍率。特效腳本自建（scripts/fx/FrostNovaFx.gd）。
 func _cast_nova(ab: AbilityData, p: PlayerController) -> void:
 	var radius: float = ab.aoe_radius if ab.aoe_radius > 0.0 else ab.range_m
+	# 中心冰爆閃光
+	AbilityFx.flash(char.get_tree(), p.global_position + Vector3(0, 0.9, 0),
+		Color(0.55, 0.85, 1.0), 0.95, 7.0)
 	var fx := Node3D.new()
 	fx.set_script(load("res://scripts/fx/FrostNovaFx.gd"))
 	fx.set("radius", radius)
@@ -111,6 +120,9 @@ func _cast_chain(ab: AbilityData, p: PlayerController) -> void:
 		hits_total += 1
 		first = CombatSystem.nearest_hurtbox(
 			tree, cur, ab.aoe_radius, CombatSystem.FACTION_MONSTER, struck)
+	# 出手瞬間掌心電光（有無命中都給回饋）
+	AbilityFx.flash(char.get_tree(), p.global_position + Vector3(0, 1.35, 0),
+		Color(0.62, 0.86, 1.0), 0.55, 5.0)
 	if hits_total > 0:
 		var fx := Node3D.new()
 		fx.set_script(load("res://scripts/fx/LineFx.gd"))

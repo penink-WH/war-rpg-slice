@@ -57,10 +57,10 @@ script = ExtResource("1")
 [node name="VBox" type="VBoxContainer" parent="Root"]
 layout_mode = 0
 offset_left = 20.0
-offset_top = 18.0
+offset_top = 16.0
 offset_right = 280.0
-offset_bottom = 70.0
-theme_override_constants/separation = 6
+offset_bottom = 58.0
+theme_override_constants/separation = 5
 
 [node name="HpBar" type="ProgressBar" parent="Root/VBox"]
 unique_name_in_owner = true
@@ -121,9 +121,9 @@ theme_override_styles/fill = SubResource("bar_boss")
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 20.0
-offset_top = 84.0
-offset_right = 700.0
-offset_bottom = 112.0
+offset_top = 98.0
+offset_right = 760.0
+offset_bottom = 126.0
 text = "任務"
 theme_override_font_sizes/font_size = 17
 
@@ -131,9 +131,9 @@ theme_override_font_sizes/font_size = 17
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 20.0
-offset_top = 56.0
+offset_top = 68.0
 offset_right = 500.0
-offset_bottom = 80.0
+offset_bottom = 92.0
 theme_override_font_sizes/font_size = 15
 theme_override_colors/font_color = Color(0.93, 0.85, 0.65, 0.9)
 
@@ -141,9 +141,9 @@ theme_override_colors/font_color = Color(0.93, 0.85, 0.65, 0.9)
 unique_name_in_owner = true
 layout_mode = 0
 offset_left = 20.0
-offset_top = 114.0
+offset_top = 130.0
 offset_right = 700.0
-offset_bottom = 138.0
+offset_bottom = 154.0
 text = ""
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(0.72, 0.62, 0.45, 0.85)
@@ -151,67 +151,68 @@ theme_override_colors/font_color = Color(0.72, 0.62, 0.45, 0.85)
 [node name="AbilitiesBox" type="VBoxContainer" parent="Root"]
 layout_mode = 0
 offset_left = 20.0
-offset_top = 620.0
+offset_top = 872.0
 offset_right = 340.0
-offset_bottom = 690.0
-theme_override_constants/separation = 4
+offset_bottom = 1060.0
+theme_override_constants/separation = 2
 
 [node name="SlashCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "左鍵 斬擊"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="FireCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "E 火球"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="DodgeCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "空白鍵 閃避"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="DashCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "1 疾影斩"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="NovaCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "2 冰霜新星"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="ChainCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "3 连锁闪电"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="ShieldCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "4 盾墙"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="HealCd" type="Label" parent="Root/AbilitiesBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "5 圣光术"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="ControlsHint" type="Label" parent="Root"]
 layout_mode = 0
-offset_left = 20.0
-offset_top = 700.0
-offset_right = 600.0
-offset_bottom = 730.0
+offset_left = 960.0
+offset_top = 1044.0
+offset_right = 1900.0
+offset_bottom = 1072.0
 text = "WASD 移動  Shift 奔跑  空白鍵 翻滾  Esc 暫停"
 theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2
 
 [node name="ResultPanel" type="Panel" parent="Root"]
 unique_name_in_owner = true

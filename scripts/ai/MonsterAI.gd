@@ -134,7 +134,7 @@ func _physics_process(delta: float) -> void:
 			if s["due"] <= 0.0:
 				_sweeps.remove_at(i)
 				if hp > 0.0:
-					CombatSystem.melee_sweep(get_tree(), self, -global_transform.basis.z,
+					CombatSystem.melee_sweep(get_tree(), self, global_transform.basis.z,
 						s["reach"], s["cos_half"], CombatSystem.FACTION_PLAYER, s["damage"])
 	if _cast_pending:
 		_spawn_proj_at -= delta

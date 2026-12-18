@@ -7,11 +7,11 @@
 lifetime_randomness = 0.3
 direction = Vector3(0, 1, 0)
 spread = 180.0
-initial_velocity_min = 2.5
-initial_velocity_max = 5.5
+initial_velocity_min = 3.2
+initial_velocity_max = 7.0
 gravity = Vector3(0, -9.8, 0)
-scale_min = 0.06
-scale_max = 0.16
+scale_min = 0.1
+scale_max = 0.26
 texture = ExtResource("1")
 
 [sub_resource type="QuadMesh" id="qm"]
@@ -24,7 +24,7 @@ shading_mode = 0
 albedo_texture = ExtResource("1")
 emission_enabled = true
 emission = Color(1, 0.7, 0.3, 1)
-emission_energy_multiplier = 2.0
+emission_energy_multiplier = 3.0
 billboard_mode = 3
 
 [node name="HitSpark" type="Node3D"]
@@ -32,8 +32,8 @@ script = ExtResource("2")
 
 [node name="P" type="GPUParticles3D" parent="."]
 emitting = false
-amount = 18
-lifetime = 0.5
+amount = 28
+lifetime = 0.55
 one_shot = true
 explosiveness = 0.9
 process_material = SubResource("ppm")

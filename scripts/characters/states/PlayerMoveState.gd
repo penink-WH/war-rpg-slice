@@ -8,6 +8,10 @@ var _was_moving := false
 ## 站著/走路比挨打或揮刀時回得快——鼓勵「拉開距離回藍」的走位節奏。
 ## 數值平衡曲線由 tests/econ_probe 實測（iter-25 平衡巡視）
 const REGEN_IDLE_BONUS_FRAC := 0.5
+## 加減速（m/s²）：舊版直接把 velocity 設成目標值＝一幀由 0 跳 4、放鍵
+## 一幀瞬停，走路像瞬移（2026-12-18 手感投訴）。0→4 約 0.12s、4→0 約 0.09s。
+const ACCEL := 34.0
+const DECEL := 46.0
 
 
 func enter(_event: Variant = null) -> void:
@@ -23,17 +27,26 @@ func update(delta: float) -> void:
 		if Input.is_key_pressed(KEY_SHIFT):
 			speed = p.stats.run_speed
 		# iter-41：減速狀態（與怪物同規；目前玩家無減速來源，邏輯先備）
-		p.velocity.x = dir.x * speed * p.speed_scale()
-		p.velocity.z = dir.z * speed * p.speed_scale()
-		p.face_direction(dir, delta, 14.0)
+		var target := dir * speed * p.speed_scale()
+		var hv := Vector3(p.velocity.x, 0.0, p.velocity.z)
+		hv = hv.move_toward(Vector3(target.x, 0.0, target.z), ACCEL * delta)
+		p.velocity.x = hv.x
+		p.velocity.z = hv.z
+		p.face_direction(dir, delta, 16.0)
 		var moving_run := Input.is_key_pressed(KEY_SHIFT)
 		if moving_run != _was_moving or _anim_state() != (&"Run" if moving_run else &"Move"):
 			_was_moving = moving_run
 			char.play_state(&"Run" if moving_run else &"Move", true)
 	else:
-		p.velocity.x = 0.0
-		p.velocity.z = 0.0
-		if _anim_state() != &"Idle":
+		var hv2 := Vector3(p.velocity.x, 0.0, p.velocity.z)
+		hv2 = hv2.move_toward(Vector3.ZERO, DECEL * delta)
+		p.velocity.x = hv2.x
+		p.velocity.z = hv2.z
+		if hv2.length() > 0.35:
+			# 放鍵後還有一小段緩衝：維持走路動畫，不要瞬切 Idle 滑步
+			if _anim_state() != &"Move":
+				char.play_state(&"Move", true)
+		elif _anim_state() != &"Idle":
 			char.play_state(&"Idle", true)
 	p.regen_mana(
 			p.stats.mana_regen * REGEN_IDLE_BONUS_FRAC if p.stats != null else 0.0,

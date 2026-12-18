@@ -134,6 +134,21 @@ func _add_wall_collision(pos: Vector3, rot_y: float, height: float) -> void:
 	terrain_root.add_child(body)
 
 
+func _add_cylinder_collision(pos: Vector3, radius: float, height: float) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.position = pos
+	var col := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	col.shape = shape
+	col.position = Vector3(0.0, height * 0.5, 0.0)
+	body.add_child(col)
+	props_root.add_child(body)
+
+
 func _build_arena() -> void:
 	# 中央圓形鬥技場遺址：半徑 4、16 段半高斷牆（1 公尺高，不擋相機）
 	var radius := ARENA_RADIUS
@@ -203,7 +218,19 @@ func _scatter_props() -> void:
 		var ang := randf() * TAU
 		var d := randf_range(6.8, 8.6)
 		var pos := Vector3(cos(ang) * d, 0, sin(ang) * d)
-		_add_model(props_root, picks[randi() % picks.size()], pos, randf() * TAU, randf_range(0.8, 1.3))
+		var pick: String = picks[randi() % picks.size()]
+		_add_model(props_root, pick, pos, randf() * TAU, randf_range(0.8, 1.3))
+		# 樹幹／大石帶一個圓柱碰撞（World 層）：玩家不會穿樹，相機射線也
+		# 會避開遮擋（以前樹純裝飾、相機一退就卡進樹冠裡，2026-12-18 修）
+		var col_r := 0.34
+		var col_h := 2.4
+		if pick == RUINS + "rock-large.glb":
+			col_r = 0.55
+			col_h = 1.2
+		elif pick == RUINS + "rock-wide.glb":
+			col_r = 0.65
+			col_h = 1.0
+		_add_cylinder_collision(pos, col_r, col_h)
 	# 旗幟與補給箱放競技場內外緣（有辨識度的地標）
 	for s in [-1.0, 1.0]:
 		_add_model(props_root, PROPS + "banner_red.glb", Vector3(s * 2.6, 0, -ARENA_RADIUS - 0.7), 0.0, 0.55)

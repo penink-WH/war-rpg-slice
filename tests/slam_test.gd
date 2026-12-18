@@ -116,9 +116,16 @@ func _physics_process(_delta: float) -> void:
 				_fail("node freed during cleanup (f=%d)" % _frames)
 				return
 			if _kill_phase == 0:
+				# ★ 防 BOSS 在清場相位才召喚（_summon_timer 開機 7.2s；無頭開機
+				#   較慢時召喚落在這裡，新出的 2 隻小怪就永遠留在場上→
+				#   "minions never cleared (2 alive)" 偽失敗，2026-12-18 實測）。
+				_st_ref.set("_summon_timer", 999.0)
 				_kill_minions()
 				_kill_phase = 1
 				_kill_frames = 0
+			else:
+				# 已排入佇列/詠唱中的召喚仍會落地：清場相位每幀補殺。
+				_kill_minions()
 			_kill_frames += 1
 			if _alive_minions() == 0 and _kill_frames > 150:
 				# 場上只剩 BOSS。認領玩家＋鎖自然怒吼＋旋擊/召喚鎖 999：

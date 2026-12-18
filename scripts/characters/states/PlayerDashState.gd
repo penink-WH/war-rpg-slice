@@ -10,6 +10,7 @@ var _duration := 0.4
 var _impulse := Vector3.ZERO
 var _ab: AbilityData = null
 const HALF_WIDTH := 0.8
+const AbilityFx := preload("res://scripts/fx/AbilityFx.gd")
 
 
 func enter(_event: Variant = null) -> void:
@@ -22,11 +23,11 @@ func enter(_event: Variant = null) -> void:
 	_duration = maxf(0.25, dist / 14.0)
 	var dir := p.input_dir
 	if dir.length_squared() < 0.01:
-		var fwd := -Vector3(p.global_transform.basis.z)
+		var fwd := Vector3(p.global_transform.basis.z)
 		dir = Vector3(fwd.x, 0, fwd.z)
 	dir = Vector3(dir.x, 0, dir.z)
 	if dir.length_squared() < 0.001:
-		dir = Vector3(0, 0, -1)
+		dir = Vector3(0, 0, 1)
 	dir = dir.normalized()
 	_impulse = dir * (dist / _duration)
 	p.face_direction(dir, 0.1, 30.0)
@@ -39,6 +40,13 @@ func enter(_event: Variant = null) -> void:
 		p.hurtbox.set_invincible(true)
 	Sfx.play_at(&"dodge", p.global_position, -5.0)
 	Sfx.play_at(&"sword_whoosh", p.global_position, -7.0, 1.2)
+	# 起步：腳邊塵土＋青白刀光；衝刺終點再補一道
+	var yaw := atan2(dir.x, dir.z)
+	AbilityFx.dust(char.get_tree(), p.global_position)
+	AbilityFx.slash_arc(char.get_tree(), p.global_position, yaw, 2.3,
+		Color(0.68, 0.9, 1.0), -0.75, 0.3)
+	AbilityFx.flash(char.get_tree(), p.global_position + Vector3(0, 1.0, 0),
+		Color(0.62, 0.86, 1.0), 0.55, 4.0)
 	var trails := char.get_node_or_null("/root/AfterImageTrails")
 	if trails != null:
 		trails.start()
@@ -81,6 +89,8 @@ func update(delta: float) -> void:
 	p.velocity.x = _impulse.x
 	p.velocity.z = _impulse.z
 	if _timer >= _duration:
+		AbilityFx.slash_arc(char.get_tree(), p.global_position,
+			atan2(_impulse.x, _impulse.z), 2.2, Color(0.8, 0.94, 1.0), 0.7, 0.26)
 		machine.transition(&"Move")
 
 
