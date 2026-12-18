@@ -51,8 +51,11 @@ func _scan_defs() -> void:
 	dir.list_dir_begin()
 	var f := dir.get_next()
 	while f != "":
-		if not dir.current_is_dir() and f.get_extension() == "tres":
-			var q: Resource = load(QUEST_DIR + "/" + f)
+		# ★ 匯出後 PCK 檔名是 foo.tres.remap（get_extension()=="remap"）：
+		# 不剝掉就整個任務表掃不到（2026-12-18 實機踩雷）。
+		var base := f.trim_suffix(".remap")
+		if not dir.current_is_dir() and base.get_extension() == "tres":
+			var q: Resource = load(QUEST_DIR + "/" + base)
 			if q != null and String(q.get("id")) != "":
 				defs[String(q.get("id"))] = q
 				# 有前置的任務起點是 LOCKED，前置 DONE 後放行
@@ -160,8 +163,9 @@ func _npc_name(nid: String) -> String:
 	dir.list_dir_begin()
 	var f := dir.get_next()
 	while f != "":
-		if not dir.current_is_dir() and f.get_extension() == "tres":
-			var nd: Resource = load("res://resources/npcs/" + f)
+		var base := f.trim_suffix(".remap")
+		if not dir.current_is_dir() and base.get_extension() == "tres":
+			var nd: Resource = load("res://resources/npcs/" + base)
 			if nd != null and String(nd.get("id")) == nid:
 				dir.list_dir_end()
 				return String(nd.get("display_name"))

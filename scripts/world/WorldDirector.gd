@@ -67,8 +67,12 @@ func _load_defs() -> void:
 	dir.list_dir_begin()
 	var f := dir.get_next()
 	while f != "":
-		if f.ends_with(".tres"):
-			var rd := load(REGIONS_DIR + f)
+		# ★ 匯出後 PCK 目錄列出的是 Arena.tres.remap（不是 .tres）：直接比
+		# 副檔名會把全部區域跳過 → WorldDirector 找不到 arena、場上只剩灰色
+		# 虛空與黑剪影玩家（2026-12-18 實機踩雷）。先剝 .remap 再判斷。
+		var base := f.trim_suffix(".remap")
+		if base.ends_with(".tres"):
+			var rd := load(REGIONS_DIR + base)
 			if rd != null and rd.id != &"":
 				_defs[rd.id] = rd
 		f = dir.get_next()
@@ -84,8 +88,10 @@ func _load_npcs() -> void:
 	dir.list_dir_begin()
 	var f := dir.get_next()
 	while f != "":
-		if f.ends_with(".tres"):
-			var nd := load(NPCS_DIR + f)
+		# ★ 同 _load_defs：匯出後是 Npc.tres.remap
+		var base := f.trim_suffix(".remap")
+		if base.ends_with(".tres"):
+			var nd := load(NPCS_DIR + base)
 			if nd != null and nd.id != &"" and _defs.has(nd.region):
 				_npcs[nd.id] = nd
 		f = dir.get_next()

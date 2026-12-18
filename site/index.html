@@ -117,7 +117,7 @@ footer a{color:var(--sand)}
   扮演騎士，接受任務、與七位居民對話，<br>
   以近戰斬擊、火焰法術與時機翻滾殺出血路。</p>
   <div class="btns">
-    <a class="btn btn-primary" href="#download">下載 v0.2.0（macOS）</a>
+    <a class="btn btn-primary" href="#download">下載 v0.2.1（macOS）</a>
     <a class="btn btn-ghost" href="#howto">怎麼玩</a>
   </div>
 </div>
@@ -202,7 +202,7 @@ footer a{color:var(--sand)}
     <div class="card"><h4>七位居民</h4>
       <p>鐵匠、商人、衛兵、村長、學者、孤兒、隱士——各有對白與分支選項，任務由他們交付與結算。</p>
     </div>
-    <div class="card"><h4>開發中（v0.2.0 尚未包含）</h4>
+    <div class="card"><h4>開發中（v0.2.1 尚未包含）</h4>
       <p>商店經濟、等級成長、更多技能與敵人種類、小地圖、多人連線——將在後續版本加入，詳見下載區的已知問題。</p>
     </div>
   </div>
@@ -211,7 +211,7 @@ footer a{color:var(--sand)}
 <section id="multiplayer">
   <h2>多人連線（規劃中）</h2>
   <div class="card">
-    <p><strong>v0.2.0 尚未包含多人功能。</strong>本作為單機體驗。多人連線（區網直連與 6 碼房間碼）目前處於設計階段，
+    <p><strong>v0.2.1 尚未包含多人功能。</strong>本作為單機體驗。多人連線（區網直連與 6 碼房間碼）目前處於設計階段，
     採用 Godot 內建高層多人 API（ENet ＋ 場景同步）的規劃已在文件中描述，但尚未實作、不可遊玩。
     設計與進度見 <a href="docs/MULTIPLAYER_SETUP.md" style="color:var(--gold)">多人連線設定文件</a>。</p>
   </div>
@@ -220,18 +220,19 @@ footer a{color:var(--sand)}
 <section id="download">
   <h2>下載</h2>
   <div class="dl">
-    <p>垂直切片 <strong>v0.2.0</strong>｜免費｜macOS（Apple Silicon／Intel）</p>
+    <p>垂直切片 <strong>v0.2.1</strong>｜免費｜macOS（Apple Silicon／Intel）</p>
     <div class="row">
-      <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPGSlice.dmg">macOS DMG<span class="size">WarRPGSlice.dmg · 約 101 MB</span></a>
-      <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.0/WarRPG.zip">macOS ZIP<span class="size">WarRPG.zip · 約 94 MB</span></a>
+      <a class="btn btn-primary" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.1/WarRPGSlice.dmg">macOS DMG<span class="size">WarRPGSlice.dmg · 約 97 MB</span></a>
+      <a class="btn btn-ghost" href="https://github.com/penink-WH/war-rpg-slice/releases/download/v0.2.1/WarRPG.zip">macOS ZIP<span class="size">WarRPG.zip · 約 90 MB</span></a>
           </div>
-    <p class="note"><strong>macOS：</strong>需 macOS 11 以上。本機建置未公證，首次開啟請對 App 按右鍵 →「開啟」→「仍要開啟」；或終端機執行 <code>xattr -dr com.apple.quarantine /Applications/WarRPG.app</code>。</p>
-    <p class="note"><strong>所有版本（GitHub Releases）：</strong><a href="https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.2.0" style="color:var(--gold)">v0.2.0 版本頁</a></p>
+    <p class="note"><strong>macOS 首次開啟：</strong>需 macOS 11 以上。本機建置未經 Apple 公證（沒有 Developer ID），所以系統一定會提示「無法驗證開發者／不安全」——這不是病毒。請對 <code>WarRPG.app</code> 按右鍵 →「開啟」→「仍要開啟」；若右鍵選單沒有「開啟」，到「系統設定 → 隱私權與安全性」最下方按「仍要開啟」。或終端機執行 <code>xattr -dr com.apple.quarantine /Applications/WarRPG.app</code> 後再開。</p>
+    <p class="note"><strong>v0.2.1 修復：</strong>先前版本一開啟可能只有灰色背景＋黑色平面人物、幾秒後自動關閉（匯出檔的區域／任務／NPC 目錄掃描失敗與截圖模式誤觸發），已修正，請重新下載此版。</p>
+    <p class="note"><strong>所有版本（GitHub Releases）：</strong><a href="https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.2.1" style="color:var(--gold)">v0.2.1 版本頁</a></p>
   </div>
 
   <h3 class="sub">已知問題</h3>
   <ul class="plain">
-    <li>v0.2.0 尚未包含：金幣商店、等級成長、第 4 個以上技能、更多敵人種類與第二名 BOSS、小地圖、多人連線（規劃中）。</li>
+    <li>v0.2.1 尚未包含：金幣商店、等級成長、第 4 個以上技能、更多敵人種類與第二名 BOSS、小地圖、多人連線（規劃中）。</li>
     <li>macOS 版未做公證，需以右鍵「開啟」啟動。</li>
     <li>部分程序化區域的遮蔽物與地形細節仍在打磨；效能與畫面以垂直切片為準。</li>
   </ul>
@@ -244,7 +245,7 @@ footer a{color:var(--sand)}
 </section>
 
 <footer>
-  聖戰遺蹟 War RPG Slice v0.2.0｜Godot 4.8 製作｜
+  聖戰遺蹟 War RPG Slice v0.2.1｜Godot 4.8 製作｜
   <a href="https://github.com/penink-WH/war-rpg-slice">GitHub</a>｜
   素材授權見專案 CREDITS_LICENSES.md
 </footer>
