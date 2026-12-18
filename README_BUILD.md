@@ -32,6 +32,11 @@ open "~/Games/War RPG Slice.app"
 | 斬擊（近戰） | 滑鼠左鍵 |
 | 火球（法術） | E |
 | 閃避翻滾（無敵，耗魔力） | 空白鍵 |
+| 疾影斬（位移） | 1 |
+| 冰霜新星（範圍） | 2 |
+| 連鎖閃電 | 3 |
+| 盾牆（護盾） | 4 |
+| 聖光術（治療） | 5 |
 | 互動／對話（NPC） | F |
 | 背包（穿脫／比較／丟棄） | Tab |
 | 暫停選單（存檔/設定） | Esc |
@@ -83,11 +88,11 @@ godot --path . -- --shots-dir logs/shots --settings-shot
 v0.2.0 為單機遊戲，沒有任何多人程式碼。未來的區網直連與 6 碼房間碼
 設計規格見 `docs/MULTIPLAYER_SETUP.md`（設計文件，非功能說明）。
 
-## 交付物（v0.2.0）
+## 交付物（v0.2.2）
 - 官網：https://war-rpg-slice.pages.dev （原始碼 `site/`，部署
   `~/.local/bin/cf-pages-deploy.sh site war-rpg-slice`）
-- GitHub Releases v0.2.0：`WarRPGSlice.dmg`＋`WarRPG.zip`（macOS）
-  https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.2.0
+- GitHub Releases v0.2.2：`WarRPGSlice.dmg`＋`WarRPG.zip`（macOS）
+  https://github.com/penink-WH/war-rpg-slice/releases/tag/v0.2.2
 - Steam 商店素材：`store/`（四張 1080p 截圖、capsule 616x353／460x215／
   374x448、背景 1438x810），合成器 `tools/make_capsules.py`，清單見
   `STORE_ASSETS.md`。乾淨截圖重拍：
